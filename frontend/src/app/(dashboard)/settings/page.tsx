@@ -2,9 +2,10 @@
 
 import { useListBudgetCodes } from "@/lib/api/generated/budgets/budgets";
 import { BudgetCodesTable } from "./budget-codes-table";
+import { BudgetProgramsTable } from "./budget-programs-table";
 import { RolesTable } from "./roles-table";
 import { AnnouncementCMS } from "./announcement-cms";
-import { Settings, Coins, Shield, Megaphone } from "lucide-react";
+import { Settings, Coins, Shield, Megaphone, FolderKanban } from "lucide-react";
 import { LoadingEffect } from "@/components/ui/loading-effect";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,7 +28,7 @@ export default function SettingsPage() {
       <LoadingEffect
         fullScreen
         message="กำลังโหลดข้อมูลการตั้งค่าและรหัสงบประมาณ..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }
@@ -45,18 +46,22 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {/* Tabs */}
+      {/* Tabs (single horizontal scrollable row on small screens) */}
       <Tabs defaultValue="budget-codes" className="w-full">
-        <TabsList className="grid w-full sm:w-[680px] grid-cols-3">
-          <TabsTrigger value="budget-codes" className="gap-2">
+        <TabsList className="flex w-full sm:w-auto max-w-full overflow-x-auto justify-start h-auto p-1 gap-1">
+          <TabsTrigger value="budget-codes" className="gap-2 shrink-0 px-3 py-1.5">
             <Coins className="h-4 w-4" />
             <span>รหัสงบประมาณ</span>
           </TabsTrigger>
-          <TabsTrigger value="roles" className="gap-2">
+          <TabsTrigger value="budget-programs" className="gap-2 shrink-0 px-3 py-1.5">
+            <FolderKanban className="h-4 w-4" />
+            <span>แผนงาน/ผลผลิต/โครงการ/กิจกรรม</span>
+          </TabsTrigger>
+          <TabsTrigger value="roles" className="gap-2 shrink-0 px-3 py-1.5">
             <Shield className="h-4 w-4" />
             <span>กำหนดสิทธิ์การใช้งาน (RBAC)</span>
           </TabsTrigger>
-          <TabsTrigger value="announcements" className="gap-2">
+          <TabsTrigger value="announcements" className="gap-2 shrink-0 px-3 py-1.5">
             <Megaphone className="h-4 w-4" />
             <span>ประกาศข่าวสารหน้า Login</span>
           </TabsTrigger>
@@ -73,6 +78,10 @@ export default function SettingsPage() {
           ) : (
             <BudgetCodesTable initialData={allBudgetCodes} />
           )}
+        </TabsContent>
+
+        <TabsContent value="budget-programs" className="mt-6 space-y-4">
+          <BudgetProgramsTable />
         </TabsContent>
 
         <TabsContent value="roles" className="mt-6 space-y-4">

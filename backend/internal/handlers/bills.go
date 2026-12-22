@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -75,10 +76,11 @@ type BillDTO struct {
 	IsDuplicate            *bool      `json:"isDuplicate,omitempty"`
 	IsAnomalyExpense       *bool      `json:"isAnomalyExpense,omitempty"`
 	IsManualAnomaly        *bool      `json:"isManualAnomaly,omitempty"`
-	ManualAnomalyReason    *string    `json:"manualAnomalyReason,omitempty"`
-	ManualAnomalyDetail    *string    `json:"manualAnomalyDetail,omitempty"`
-	CreatedAt              time.Time  `json:"createdAt"`
-	UpdatedAt              time.Time  `json:"updatedAt"`
+	ManualAnomalyReason    *string               `json:"manualAnomalyReason,omitempty"`
+	ManualAnomalyDetail    *string               `json:"manualAnomalyDetail,omitempty"`
+	Disbursements          []BillDisbursementDTO `json:"disbursements,omitempty"`
+	CreatedAt              time.Time             `json:"createdAt"`
+	UpdatedAt              time.Time             `json:"updatedAt"`
 }
 
 type ListBillsFilter struct {
@@ -132,8 +134,9 @@ type CreateBillInput struct {
 		AttachmentPaymentDoc *string    `json:"attachmentPaymentDoc,omitempty"`
 		AttachmentDirectPayment *string `json:"attachmentDirectPayment,omitempty"`
 		AttachmentKtbReport  *string    `json:"attachmentKtbReport,omitempty"`
-		IsPendingBillOnly    bool       `json:"isPendingBillOnly"`
-		DepositUnitID        *string    `json:"depositUnitId,omitempty"`
+		IsPendingBillOnly    bool                  `json:"isPendingBillOnly"`
+		DepositUnitID        *string               `json:"depositUnitId,omitempty"`
+		Disbursements        []BillDisbursementDTO `json:"disbursements,omitempty"`
 	}
 }
 
@@ -173,8 +176,9 @@ type UpdateBillInput struct {
 		AttachmentPaymentDoc   *string    `json:"attachmentPaymentDoc,omitempty"`
 		AttachmentDirectPayment *string   `json:"attachmentDirectPayment,omitempty"`
 		AttachmentKtbReport    *string    `json:"attachmentKtbReport,omitempty"`
-		IsPendingBillOnly      bool       `json:"isPendingBillOnly"`
-		DepositUnitID          *string    `json:"depositUnitId,omitempty"`
+		IsPendingBillOnly      bool                  `json:"isPendingBillOnly"`
+		DepositUnitID          *string               `json:"depositUnitId,omitempty"`
+		Disbursements          []BillDisbursementDTO `json:"disbursements,omitempty"`
 	}
 }
 
@@ -256,6 +260,8 @@ func RegisterBillRoutes(api huma.API, pool *pgxpool.Pool, searchServices ...*ai.
 	if len(searchServices) > 0 && searchServices[0] != nil {
 		searchService = searchServices[0]
 	}
+	balanceSvc := service.NewBudgetBalanceService(pool)
+	ensureBillDisbursementsSchema(context.Background(), pool)
 
 	// List Bills
 	huma.Register(api, huma.Operation{
@@ -348,6 +354,8 @@ func RegisterBillRoutes(api huma.API, pool *pgxpool.Pool, searchServices ...*ai.
 			}
 		}
 
+		hydrateBillDisbursements(ctx, pool, results)
+
 		return &ListBillsOutput{Body: results}, nil
 	})
 
@@ -418,15 +426,78 @@ func RegisterBillRoutes(api huma.API, pool *pgxpool.Pool, searchServices ...*ai.
 
 		billID := uuid.New().String()
 
-		// 1. Fetch Department Cost Center for Bill Code Generation
+		// 1. Validate split disbursements (1-4 fund sources, exact satang sum === invoiceAmount)
+		legacyPaid := 0.0
+		if input.Body.PaidAmount != nil {
+			legacyPaid = *input.Body.PaidAmount
+		}
+		legacyFund := ""
+		if input.Body.FundSource != nil {
+			legacyFund = *input.Body.FundSource
+		}
+		validatedDisbursements, err := resolveInputDisbursements(
+			input.Body.PaymentStatus,
+			input.Body.InvoiceAmount,
+			input.Body.Disbursements,
+			BillDisbursementDTO{
+				FundSource:              legacyFund,
+				PaymentDate:             input.Body.PaymentDate,
+				BudgetCode:              input.Body.BudgetCode,
+				PaymentDocNumber:        input.Body.PaymentDocNumber,
+				DocType:                 input.Body.DocType,
+				AccountCode:             input.Body.AccountCode,
+				PaidAmount:              legacyPaid,
+				AttachmentDirectPayment: input.Body.AttachmentDirectPayment,
+				AttachmentKtbReport:     input.Body.AttachmentKtbReport,
+			},
+		)
+		if err != nil {
+			return nil, huma.Error400BadRequest(err.Error())
+		}
+
+		// Project summary fields from validated disbursements when PAID
+		paymentDateVal := input.Body.PaymentDate
+		paymentDocNumberVal := input.Body.PaymentDocNumber
+		docTypeVal := input.Body.DocType
+		accountCodeVal := input.Body.AccountCode
+		budgetCodeVal := input.Body.BudgetCode
+		fundSourceVal := input.Body.FundSource
+		paidAmountVal := input.Body.PaidAmount
+		attachDirectVal := input.Body.AttachmentDirectPayment
+		attachKtbVal := input.Body.AttachmentKtbReport
+
+		if len(validatedDisbursements) > 0 {
+			sum := SummarizeDisbursements(validatedDisbursements)
+			paymentDateVal = sum.PaymentDate
+			paymentDocNumberVal = sum.PaymentDocNumber
+			docTypeVal = sum.DocType
+			accountCodeVal = sum.AccountCode
+			budgetCodeVal = sum.BudgetCode
+			fs := sum.FundSource
+			fundSourceVal = &fs
+			pa := sum.PaidAmount
+			paidAmountVal = &pa
+			attachDirectVal = sum.AttachmentDirectPayment
+			attachKtbVal = sum.AttachmentKtbReport
+		}
+
+		// 2. Fetch Department Cost Center for Bill Code Generation
 		var costCenterCode string
 		deptTargetID := input.Body.DepartmentID
 		if input.Body.DepositUnitID != nil && *input.Body.DepositUnitID != "" {
 			deptTargetID = *input.Body.DepositUnitID
 		}
 		_ = pool.QueryRow(ctx, "SELECT cost_center_code FROM departments WHERE id = $1", deptTargetID).Scan(&costCenterCode)
+		if costCenterCode != "" {
+			cc := costCenterCode
+			for i := range validatedDisbursements {
+				if !nonEmptyStrPtr(validatedDisbursements[i].CostCenterCode) {
+					validatedDisbursements[i].CostCenterCode = &cc
+				}
+			}
+		}
 
-		// 2. Generate Bill Code
+		// 3. Generate Bill Code
 		prefix := service.GenerateBillPrefix(costCenterCode, input.Body.BillingYear, input.Body.BillingMonth, input.Body.UtilityType)
 		var latestCode string
 		_ = pool.QueryRow(ctx, `
@@ -440,8 +511,25 @@ func RegisterBillRoutes(api huma.API, pool *pgxpool.Pool, searchServices ...*ai.
 		`, prefix+"%").Scan(&latestCode)
 		billCode := service.GenerateNextBillCode(prefix, latestCode)
 
-		// 3. Insert Bill
-		_, err := pool.Exec(ctx, `
+		// 4. Insert Bill + Split Disbursements atomically in a Transaction
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to begin transaction: " + err.Error())
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+
+		if err := enforceBudgetSufficiencyTx(
+			ctx, tx, balanceSvc,
+			input.Body.DepartmentID, input.Body.BillingYear, input.Body.BillingMonth,
+			input.Body.PaymentStatus, validatedDisbursements, "",
+		); err != nil {
+			if errors.Is(err, service.ErrInsufficientBudget) {
+				return nil, huma.Error400BadRequest(err.Error())
+			}
+			return nil, huma.Error500InternalServerError("failed to verify budget balance: " + err.Error())
+		}
+
+		_, err = tx.Exec(ctx, `
 			INSERT INTO utility_bills (
 				id, bill_code, department_id, utility_type, billing_month, billing_year,
 				provider, service_number, service_breakdown, invoice_number, invoice_date,
@@ -463,21 +551,29 @@ func RegisterBillRoutes(api huma.API, pool *pgxpool.Pool, searchServices ...*ai.
 			input.Body.Provider, input.Body.ServiceNumber, input.Body.ServiceBreakdown, input.Body.InvoiceNumber, input.Body.InvoiceDate,
 			input.Body.LocationType, input.Body.UsageAmount, input.Body.InvoiceAmount, input.Body.EstimatedAmount,
 			input.Body.ReceivedDate, input.Body.SentToDisbursingDate, input.Body.DisbursingReceivedDate,
-			input.Body.PaymentDate, input.Body.PaymentDocNumber, input.Body.DocType, input.Body.AccountCode, input.Body.BudgetCode,
-			input.Body.FundSource, input.Body.PaidAmount, input.Body.PaymentStatus, input.Body.InvoiceStatus,
+			paymentDateVal, paymentDocNumberVal, docTypeVal, accountCodeVal, budgetCodeVal,
+			fundSourceVal, paidAmountVal, input.Body.PaymentStatus, input.Body.InvoiceStatus,
 			input.Body.ReceiptNumber, input.Body.ReceiptDate, input.Body.ReceiptPaymentDate,
 			input.Body.AttachmentInvoice, input.Body.AttachmentReceipt, input.Body.AttachmentPaymentDoc,
-			input.Body.AttachmentDirectPayment, input.Body.AttachmentKtbReport,
+			attachDirectVal, attachKtbVal,
 			input.Body.IsPendingBillOnly, input.Body.DepositUnitID, userID,
 		)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to create utility bill: " + err.Error())
 		}
 
-		// 4. Run Audit Check
+		if err := replaceBillDisbursementsTx(ctx, tx, billID, validatedDisbursements); err != nil {
+			return nil, huma.Error500InternalServerError("failed to save bill disbursements: " + err.Error())
+		}
+
+		if err := tx.Commit(ctx); err != nil {
+			return nil, huma.Error500InternalServerError("failed to commit utility bill: " + err.Error())
+		}
+
+		// 5. Run Audit Check
 		_ = service.RunAuditChecks(ctx, pool, billID, userID, true)
 
-		// 5. Activity Log
+		// 6. Activity Log
 		logID := uuid.New().String()
 		_, _ = pool.Exec(ctx, `
 			INSERT INTO bill_activity_logs (id, bill_id, user_id, action, details, created_at)
@@ -501,8 +597,11 @@ func RegisterBillRoutes(api huma.API, pool *pgxpool.Pool, searchServices ...*ai.
 				BillingMonth:  input.Body.BillingMonth,
 				BillingYear:   input.Body.BillingYear,
 				InvoiceAmount: input.Body.InvoiceAmount,
+				PaidAmount:    paidAmountVal,
+				FundSource:    fundSourceVal,
 				PaymentStatus: input.Body.PaymentStatus,
 				InvoiceStatus: input.Body.InvoiceStatus,
+				Disbursements: validatedDisbursements,
 				CreatedAt:     time.Now(),
 			},
 		}, nil
@@ -589,7 +688,9 @@ func RegisterBillRoutes(api huma.API, pool *pgxpool.Pool, searchServices ...*ai.
 		if err != nil {
 			return nil, huma.Error404NotFound("ไม่พบบิลค่าใช้จ่ายที่ระบุ")
 		}
-		return &SingleBillOutput{Body: b}, nil
+		singleSlice := []BillDTO{b}
+		hydrateBillDisbursements(ctx, pool, singleSlice)
+		return &SingleBillOutput{Body: singleSlice[0]}, nil
 	})
 
 	// Update Bill
@@ -616,15 +717,103 @@ func RegisterBillRoutes(api huma.API, pool *pgxpool.Pool, searchServices ...*ai.
 			}
 		}
 
-		// Update Bill
-		_, err := pool.Exec(ctx, `
+		// Validate split disbursements when PAID
+		legacyPaid := 0.0
+		if input.Body.PaidAmount != nil {
+			legacyPaid = *input.Body.PaidAmount
+		}
+		legacyFund := ""
+		if input.Body.FundSource != nil {
+			legacyFund = *input.Body.FundSource
+		}
+		// For legacy single-field PUT calls that omit attachment (expecting DB to retain existing), preserve existing attachment
+		legacyAttachDirect := input.Body.AttachmentDirectPayment
+		legacyAttachKtb := input.Body.AttachmentKtbReport
+		if strings.ToUpper(strings.TrimSpace(input.Body.PaymentStatus)) == "PAID" &&
+			len(input.Body.Disbursements) == 0 &&
+			!nonEmptyStrPtr(legacyAttachDirect) &&
+			!nonEmptyStrPtr(legacyAttachKtb) {
+			var existingDirect, existingKtb *string
+			_ = pool.QueryRow(ctx, `SELECT attachment_direct_payment, attachment_ktb_report FROM utility_bills WHERE id = $1`, input.ID).Scan(&existingDirect, &existingKtb)
+			legacyAttachDirect = existingDirect
+			legacyAttachKtb = existingKtb
+		}
+
+		validatedDisbursements, err := resolveInputDisbursements(
+			input.Body.PaymentStatus,
+			input.Body.InvoiceAmount,
+			input.Body.Disbursements,
+			BillDisbursementDTO{
+				FundSource:              legacyFund,
+				PaymentDate:             input.Body.PaymentDate,
+				BudgetCode:              input.Body.BudgetCode,
+				PaymentDocNumber:        input.Body.PaymentDocNumber,
+				DocType:                 input.Body.DocType,
+				AccountCode:             input.Body.AccountCode,
+				PaidAmount:              legacyPaid,
+				AttachmentDirectPayment: legacyAttachDirect,
+				AttachmentKtbReport:     legacyAttachKtb,
+			},
+		)
+		if err != nil {
+			return nil, huma.Error400BadRequest(err.Error())
+		}
+
+		paymentDateVal := input.Body.PaymentDate
+		paymentDocNumberVal := input.Body.PaymentDocNumber
+		docTypeVal := input.Body.DocType
+		accountCodeVal := input.Body.AccountCode
+		budgetCodeVal := input.Body.BudgetCode
+		fundSourceVal := input.Body.FundSource
+		paidAmountVal := input.Body.PaidAmount
+		attachDirectVal := input.Body.AttachmentDirectPayment
+		attachKtbVal := input.Body.AttachmentKtbReport
+
+		if len(validatedDisbursements) > 0 {
+			sum := SummarizeDisbursements(validatedDisbursements)
+			paymentDateVal = sum.PaymentDate
+			paymentDocNumberVal = sum.PaymentDocNumber
+			docTypeVal = sum.DocType
+			accountCodeVal = sum.AccountCode
+			budgetCodeVal = sum.BudgetCode
+			fs := sum.FundSource
+			fundSourceVal = &fs
+			pa := sum.PaidAmount
+			paidAmountVal = &pa
+			attachDirectVal = sum.AttachmentDirectPayment
+			attachKtbVal = sum.AttachmentKtbReport
+		} else if strings.ToUpper(strings.TrimSpace(input.Body.PaymentStatus)) != "PAID" {
+			empty := ""
+			fundSourceVal = &empty
+			paidAmountVal = nil
+		}
+
+		// Update Bill + Split Disbursements atomically in a Transaction
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to begin update transaction: " + err.Error())
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+
+		if err := enforceBudgetSufficiencyTx(
+			ctx, tx, balanceSvc,
+			input.Body.DepartmentID, input.Body.BillingYear, input.Body.BillingMonth,
+			input.Body.PaymentStatus, validatedDisbursements, input.ID,
+		); err != nil {
+			if errors.Is(err, service.ErrInsufficientBudget) {
+				return nil, huma.Error400BadRequest(err.Error())
+			}
+			return nil, huma.Error500InternalServerError("failed to verify budget balance: " + err.Error())
+		}
+
+		_, err = tx.Exec(ctx, `
 			UPDATE utility_bills SET
 				department_id = $1, utility_type = $2, billing_month = $3, billing_year = $4,
 				provider = $5, service_number = $6, service_breakdown = $7, invoice_number = $8, invoice_date = $9,
 				location_type = $10, usage_amount = $11, invoice_amount = $12, estimated_amount = $13,
 				received_date = $14, sent_to_disbursing_date = $15, disbursing_received_date = $16,
 				payment_date = $17, payment_doc_number = $18, doc_type = $19, account_code = $20, budget_code = $21,
-				fund_source = $22, paid_amount = $23, payment_status = $24, invoice_status = $25,
+				fund_source = NULLIF($22, ''), paid_amount = $23, payment_status = $24, invoice_status = $25,
 				receipt_number = $26, receipt_date = $27, receipt_payment_date = $28,
 				attachment_invoice = CASE WHEN $29 IS NOT NULL THEN NULLIF($29, '') ELSE attachment_invoice END,
 				attachment_receipt = CASE WHEN $30 IS NOT NULL THEN NULLIF($30, '') ELSE attachment_receipt END,
@@ -637,15 +826,23 @@ func RegisterBillRoutes(api huma.API, pool *pgxpool.Pool, searchServices ...*ai.
 			input.Body.Provider, input.Body.ServiceNumber, input.Body.ServiceBreakdown, input.Body.InvoiceNumber, input.Body.InvoiceDate,
 			input.Body.LocationType, input.Body.UsageAmount, input.Body.InvoiceAmount, input.Body.EstimatedAmount,
 			input.Body.ReceivedDate, input.Body.SentToDisbursingDate, input.Body.DisbursingReceivedDate,
-			input.Body.PaymentDate, input.Body.PaymentDocNumber, input.Body.DocType, input.Body.AccountCode, input.Body.BudgetCode,
-			input.Body.FundSource, input.Body.PaidAmount, input.Body.PaymentStatus, input.Body.InvoiceStatus,
+			paymentDateVal, paymentDocNumberVal, docTypeVal, accountCodeVal, budgetCodeVal,
+			fundSourceVal, paidAmountVal, input.Body.PaymentStatus, input.Body.InvoiceStatus,
 			input.Body.ReceiptNumber, input.Body.ReceiptDate, input.Body.ReceiptPaymentDate,
 			input.Body.AttachmentInvoice, input.Body.AttachmentReceipt, input.Body.AttachmentPaymentDoc,
-			input.Body.AttachmentDirectPayment, input.Body.AttachmentKtbReport,
+			attachDirectVal, attachKtbVal,
 			input.Body.IsPendingBillOnly, input.Body.DepositUnitID, input.ID,
 		)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to update utility bill: " + err.Error())
+		}
+
+		if err := replaceBillDisbursementsTx(ctx, tx, input.ID, validatedDisbursements); err != nil {
+			return nil, huma.Error500InternalServerError("failed to update bill disbursements: " + err.Error())
+		}
+
+		if err := tx.Commit(ctx); err != nil {
+			return nil, huma.Error500InternalServerError("failed to commit utility bill update: " + err.Error())
 		}
 
 		// Check if this bill was flagged with a manual anomaly
@@ -750,6 +947,7 @@ func RegisterBillRoutes(api huma.API, pool *pgxpool.Pool, searchServices ...*ai.
 			&b.InvoiceAmount, &b.PaymentStatus, &b.InvoiceStatus, &auditStatus, &b.CreatedAt, &b.UpdatedAt,
 		)
 		b.AuditStatus = auditStatus
+		b.Disbursements = validatedDisbursements
 		if searchService != nil {
 			go func(id string) {
 				bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

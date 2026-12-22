@@ -18,7 +18,7 @@ export default function NotificationsPage() {
       <LoadingEffect
         fullScreen
         message="กำลังโหลดรายการแจ้งเตือน..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }

@@ -20,9 +20,9 @@ const prompt = Prompt({
 });
 
 export const metadata: Metadata = {
-  title: "ระบบรายงานค่าสาธารณูปโภค - กรมประมง",
+  title: "ระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง",
   description:
-    "ระบบจัดการและรายงานค่าใช้จ่ายสาธารณูปโภค กรมประมง (Department of Fisheries)",
+    "ระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง (Department of Fisheries)",
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },

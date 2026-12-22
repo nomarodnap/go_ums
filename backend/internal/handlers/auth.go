@@ -26,9 +26,11 @@ type UserDTO struct {
 	RoleName       *string   `json:"roleName,omitempty" doc:"Display name of the user role"`
 	Permissions    []string  `json:"permissions" doc:"Allowed page routes"`
 	DefaultPath    *string   `json:"defaultPath,omitempty" doc:"Default landing page path for user role"`
-	DepartmentID   *string   `json:"departmentId,omitempty" doc:"Associated department ID"`
-	DepartmentName *string   `json:"departmentName,omitempty" doc:"Associated department full name"`
-	Phone          *string   `json:"phone,omitempty" doc:"Phone number"`
+	DepartmentID        *string   `json:"departmentId,omitempty" doc:"Associated department ID"`
+	DepartmentName      *string   `json:"departmentName,omitempty" doc:"Associated department full name"`
+	HasChildDepartments bool      `json:"hasChildDepartments" doc:"Whether the user's department has active child (deposit) departments"`
+	Position            *string   `json:"position,omitempty" doc:"Official job position"`
+	Phone               *string   `json:"phone,omitempty" doc:"Phone number"`
 	IsGoogle       bool      `json:"isGoogle,omitempty" doc:"Whether user is authenticated with Google"`
 	CreatedAt      time.Time `json:"createdAt" doc:"Account creation timestamp"`
 }
@@ -92,22 +94,24 @@ func RegisterAuthRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, em
 		Tags:        []string{"Auth"},
 	}, func(ctx context.Context, input *LoginInput) (*LoginOutput, error) {
 		var id, name, email, role string
-		var passwordHash, departmentID, departmentName, phone, image, roleName, defaultPath *string
+		var passwordHash, departmentID, departmentName, position, phone, image, roleName, defaultPath *string
 		var banned *bool
+		var hasChildDepartments bool
 		var createdAt time.Time
 		var permBytes []byte
 
 		err := pool.QueryRow(ctx, `
-			SELECT u.id, u.name, u.email, u.image, a.password, u.role, u.department_id, d.full_name, u.phone, u.banned, u.created_at,
+			SELECT u.id, u.name, u.email, u.image, a.password, u.role, u.department_id, d.full_name, u.position, u.phone, u.banned, u.created_at,
 			       r.name AS role_name, COALESCE(r.permissions, '[]'::jsonb) AS role_permissions,
-			       COALESCE(r.default_path, '/dashboard') AS default_path
+			       COALESCE(r.default_path, '/dashboard') AS default_path,
+			       EXISTS (SELECT 1 FROM departments c WHERE c.deposit_unit = u.department_id AND c.is_active = TRUE) AS has_child_departments
 			FROM "user" u
 			LEFT JOIN "account" a ON a.user_id = u.id AND a.provider_id = 'credential'
 			LEFT JOIN "departments" d ON d.id = u.department_id
 			LEFT JOIN "roles" r ON r.id = u.role
 			WHERE LOWER(u.email) = LOWER($1)
 			LIMIT 1
-		`, input.Body.Email).Scan(&id, &name, &email, &image, &passwordHash, &role, &departmentID, &departmentName, &phone, &banned, &createdAt, &roleName, &permBytes, &defaultPath)
+		`, input.Body.Email).Scan(&id, &name, &email, &image, &passwordHash, &role, &departmentID, &departmentName, &position, &phone, &banned, &createdAt, &roleName, &permBytes, &defaultPath, &hasChildDepartments)
 
 		if err != nil {
 			return nil, huma.Error401Unauthorized("invalid email or password")
@@ -150,10 +154,12 @@ func RegisterAuthRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, em
 			RoleName:       roleName,
 			Permissions:    permissions,
 			DefaultPath:    defaultPath,
-			DepartmentID:   departmentID,
-			DepartmentName: departmentName,
-			Phone:          phone,
-			CreatedAt:      createdAt,
+			DepartmentID:        departmentID,
+			DepartmentName:      departmentName,
+			HasChildDepartments: hasChildDepartments,
+			Position:            position,
+			Phone:               phone,
+			CreatedAt:           createdAt,
 		}
 		out.SetCookie = http.Cookie{
 			Name:     "auth_token",
@@ -183,21 +189,22 @@ func RegisterAuthRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, em
 		}
 
 		var id, name, email, role string
-		var departmentID, departmentName, phone, image, roleName, defaultPath *string
-		var isGoogle bool
+		var departmentID, departmentName, position, phone, image, roleName, defaultPath *string
+		var isGoogle, hasChildDepartments bool
 		var createdAt time.Time
 		var permBytes []byte
 
 		err := pool.QueryRow(ctx, `
-			SELECT u.id, u.name, u.email, u.image, u.role, u.department_id, d.full_name, u.phone, u.created_at,
+			SELECT u.id, u.name, u.email, u.image, u.role, u.department_id, d.full_name, u.position, u.phone, u.created_at,
 			EXISTS (SELECT 1 FROM "account" a WHERE a.user_id = u.id AND a.provider_id = 'google') AS is_google,
 			r.name AS role_name, COALESCE(r.permissions, '[]'::jsonb) AS role_permissions,
-			COALESCE(r.default_path, '/dashboard') AS default_path
+			COALESCE(r.default_path, '/dashboard') AS default_path,
+			EXISTS (SELECT 1 FROM departments c WHERE c.deposit_unit = u.department_id AND c.is_active = TRUE) AS has_child_departments
 			FROM "user" u
 			LEFT JOIN "departments" d ON d.id = u.department_id
 			LEFT JOIN "roles" r ON r.id = u.role
 			WHERE u.id = $1 LIMIT 1
-		`, claims.UserID).Scan(&id, &name, &email, &image, &role, &departmentID, &departmentName, &phone, &createdAt, &isGoogle, &roleName, &permBytes, &defaultPath)
+		`, claims.UserID).Scan(&id, &name, &email, &image, &role, &departmentID, &departmentName, &position, &phone, &createdAt, &isGoogle, &roleName, &permBytes, &defaultPath, &hasChildDepartments)
 
 		if err != nil {
 			return nil, huma.Error404NotFound("user not found")
@@ -221,11 +228,13 @@ func RegisterAuthRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, em
 			RoleName:       roleName,
 			Permissions:    permissions,
 			DefaultPath:    defaultPath,
-			DepartmentID:   departmentID,
-			DepartmentName: departmentName,
-			Phone:          phone,
-			IsGoogle:       isGoogle,
-			CreatedAt:      createdAt,
+			DepartmentID:        departmentID,
+			DepartmentName:      departmentName,
+			HasChildDepartments: hasChildDepartments,
+			Position:            position,
+			Phone:               phone,
+			IsGoogle:            isGoogle,
+			CreatedAt:           createdAt,
 		}
 		return out, nil
 	})

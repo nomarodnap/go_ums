@@ -148,7 +148,7 @@ export default function ReportsCenterPage() {
       <LoadingEffect
         fullScreen
         message="กำลังโหลดศูนย์รวมรายงาน..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }

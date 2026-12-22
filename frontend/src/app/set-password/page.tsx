@@ -176,7 +176,7 @@ export default function SetPasswordPage() {
               ตั้งรหัสผ่านใหม่
             </CardTitle>
             <CardDescription className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
-              กรุณาตั้งรหัสผ่านสำหรับการเข้าใช้งานระบบจัดการสาธารณูปโภค กรมประมง
+              กรุณาตั้งรหัสผ่านสำหรับการเข้าใช้งานระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง
             </CardDescription>
           </div>
         </CardHeader>

@@ -84,7 +84,7 @@ func main() {
 	router.Use(auth.AuthMiddleware(pool, hybridCache, cfg.JWTSecret))
 
 	// 3. Setup Huma v2 with OpenAPI 3.1
-	humaConfig := huma.DefaultConfig("ระบบรายงานค่าสาธารณูปโภค กรมประมง API", "2.0.0")
+	humaConfig := huma.DefaultConfig("ระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง API", "2.0.0")
 	humaConfig.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		"bearerAuth": {
 			Type:         "http",
@@ -151,6 +151,8 @@ func main() {
 	handlers.RegisterBillRoutes(api, pool, aiSearchService)
 	handlers.RegisterAuditRoutes(api, pool, lineNotifier)
 	handlers.RegisterBudgetRoutes(api, pool)
+	handlers.RegisterBudgetAllocationRoutes(api, pool)
+	handlers.RegisterBudgetTransferRoutes(api, pool)
 	handlers.RegisterDashboardRoutes(api, pool)
 	handlers.RegisterNotificationRoutes(api, pool, lineNotifier)
 	handlers.RegisterReportRoutes(api, pool)

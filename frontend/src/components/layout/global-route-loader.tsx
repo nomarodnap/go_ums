@@ -79,7 +79,7 @@ export function GlobalRouteLoader() {
     <LoadingEffect
       fullScreen
       message="กำลังสลับหน้าและโหลดข้อมูลระบบ..."
-      subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+      subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
     />
   );
 }

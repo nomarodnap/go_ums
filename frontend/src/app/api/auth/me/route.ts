@@ -97,6 +97,7 @@ export async function GET() {
         u.role, 
         u.department_id, 
         d.full_name AS department_name, 
+        u.position,
         u.phone, 
         u.created_at,
         (
@@ -121,7 +122,11 @@ export async function GET() {
         ) AS is_line,
         r.name AS role_name,
         COALESCE(r.permissions, '[]'::jsonb) AS role_permissions,
-        COALESCE(r.default_path, '/dashboard') AS default_path
+        COALESCE(r.default_path, '/dashboard') AS default_path,
+        EXISTS (
+          SELECT 1 FROM departments c
+          WHERE c.deposit_unit = u.department_id AND c.is_active = TRUE
+        ) AS has_child_departments
       FROM "user" u
       LEFT JOIN departments d ON d.id = u.department_id
       LEFT JOIN "roles" r ON r.id = u.role
@@ -164,6 +169,8 @@ export async function GET() {
         defaultPath: u.default_path || "/dashboard",
         departmentId: u.department_id,
         departmentName: u.department_name,
+        hasChildDepartments: Boolean(u.has_child_departments),
+        position: u.position || null,
         phone: u.phone,
         createdAt: u.created_at,
         isGoogle: Boolean(u.is_google),
@@ -279,6 +286,7 @@ export async function PATCH(req: Request) {
         u.role, 
         u.department_id, 
         d.full_name AS department_name, 
+        u.position,
         u.phone, 
         u.created_at,
         EXISTS (
@@ -288,7 +296,11 @@ export async function PATCH(req: Request) {
         EXISTS (
           SELECT 1 FROM "account" a 
           WHERE a.user_id = u.id AND a.provider_id = 'line'
-        ) AS is_line
+        ) AS is_line,
+        EXISTS (
+          SELECT 1 FROM departments c
+          WHERE c.deposit_unit = u.department_id AND c.is_active = TRUE
+        ) AS has_child_departments
       FROM "user" u
       LEFT JOIN departments d ON d.id = u.department_id
       WHERE u.id = $1
@@ -308,6 +320,8 @@ export async function PATCH(req: Request) {
         role: u.role,
         departmentId: u.department_id,
         departmentName: u.department_name,
+        hasChildDepartments: Boolean(u.has_child_departments),
+        position: u.position || null,
         phone: u.phone,
         createdAt: u.created_at,
         isGoogle: Boolean(u.is_google),

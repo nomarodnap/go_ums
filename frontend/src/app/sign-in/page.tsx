@@ -195,7 +195,7 @@ export default function SignInPage() {
           <LoadingEffect
             fullScreen
             message="กำลังจัดเตรียมตราสัญลักษณ์และระบบ..."
-            subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+            subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
           />
         )}
       </AnimatePresence>
@@ -224,7 +224,7 @@ export default function SignInPage() {
             </div>
 
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            ระบบรายงานค่าสาธารณูปโภค
+            ระบบบริหารจัดการค่าสาธารณูปโภค
           </h1>
           <p className="text-xs text-slate-500 mt-1 font-medium">
             กรมประมง • กระทรวงเกษตรและสหกรณ์

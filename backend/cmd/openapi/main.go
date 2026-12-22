@@ -15,7 +15,7 @@ import (
 
 func main() {
 	router := chi.NewMux()
-	humaConfig := huma.DefaultConfig("ระบบรายงานค่าสาธารณูปโภค กรมประมง API", "2.0.0")
+	humaConfig := huma.DefaultConfig("ระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง API", "2.0.0")
 	humaConfig.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		"bearerAuth": {
 			Type:         "http",
@@ -33,6 +33,8 @@ func main() {
 	handlers.RegisterBillRoutes(api, nil)
 	handlers.RegisterAuditRoutes(api, nil)
 	handlers.RegisterBudgetRoutes(api, nil)
+	handlers.RegisterBudgetAllocationRoutes(api, nil)
+	handlers.RegisterBudgetTransferRoutes(api, nil)
 	handlers.RegisterDashboardRoutes(api, nil)
 	handlers.RegisterNotificationRoutes(api, nil)
 	handlers.RegisterReportRoutes(api, nil)

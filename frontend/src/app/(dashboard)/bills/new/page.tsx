@@ -70,7 +70,7 @@ function NewBillContent() {
       <LoadingEffect
         fullScreen
         message="กำลังโหลดข้อมูลฟอร์มบันทึกค่าใช้จ่าย..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }
@@ -98,7 +98,7 @@ export default function NewBillPage() {
         <LoadingEffect
           fullScreen
           message="กำลังโหลดข้อมูลฟอร์มบันทึกค่าใช้จ่าย..."
-          subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+          subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
         />
       }
     >

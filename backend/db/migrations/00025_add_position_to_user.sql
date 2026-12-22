@@ -1,0 +1,4 @@
+ALTER TABLE "user"
+    ADD COLUMN IF NOT EXISTS position TEXT;
+
+CREATE OR REPLACE VIEW users AS SELECT * FROM "user";

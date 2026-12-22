@@ -132,6 +132,14 @@ type AICategorizeBillOutput struct {
 	Body ai.CategorizeBillResult `json:"body"`
 }
 
+type AIEstimateBillInput struct {
+	Body ai.EstimateBillRequest `json:"body"`
+}
+
+type AIEstimateBillOutput struct {
+	Body ai.EstimateBillResult `json:"body"`
+}
+
 type AIExtractDocumentForm struct {
 	File         huma.FormFile `form:"file" required:"true" doc:"Uploaded invoice PDF or image (PNG, JPEG, WebP, max 15MB)"`
 	DepartmentID string        `form:"departmentId" doc:"Optional target department ID for matching services"`
@@ -163,6 +171,7 @@ type AIRouteDeps struct {
 	Summary      *ai.SummaryService
 	Search       *ai.SearchService
 	Categorizer  *ai.CategorizerService
+	Estimator    *ai.EstimatorService
 	Extractor    *ai.ExtractorService
 	Forecast     *ai.ForecastService
 	Chat         *ai.ChatService
@@ -263,6 +272,10 @@ func RegisterAIRoutesWithServices(api huma.API, pool *pgxpool.Pool, cfg *config.
 	categorizerService := deps.Categorizer
 	if categorizerService == nil {
 		categorizerService = ai.NewCategorizerService(client, pool)
+	}
+	estimatorService := deps.Estimator
+	if estimatorService == nil {
+		estimatorService = ai.NewEstimatorService(client, pool)
 	}
 	extractorService := deps.Extractor
 	if extractorService == nil {
@@ -689,6 +702,33 @@ func RegisterAIRoutesWithServices(api huma.API, pool *pgxpool.Pool, cfg *config.
 			return nil, mapAIError("ไม่สามารถแนะนำหมวดหมู่บิลด้วย AI ได้", categorizerService.Model(), err)
 		}
 		return &AICategorizeBillOutput{Body: *res}, nil
+	})
+
+	// POST /api/ai/bills/estimate
+	huma.Register(api, huma.Operation{
+		OperationID: "estimateBillWithAI",
+		Method:      http.MethodPost,
+		Path:        "/api/ai/bills/estimate",
+		Summary:     "Estimate utility bill amount using historical meter data and Gemini AI",
+		Tags:        []string{"AI", "Bills"},
+		Security: []map[string][]string{
+			{"bearerAuth": {}},
+		},
+	}, func(ctx context.Context, input *AIEstimateBillInput) (*AIEstimateBillOutput, error) {
+		user, ok := auth.UserFromContext(ctx)
+		if !ok || user == nil {
+			return nil, huma.Error401Unauthorized("กรุณาเข้าสู่ระบบก่อนใช้งานการประมาณการค่าใช้จ่ายด้วย AI")
+		}
+		if _, err := auth.RequireRoles(ctx, "admin", "central_staff", "regional_staff", "user", "strategy_finance", "auditor"); err != nil {
+			return nil, huma.Error403Forbidden(err.Error())
+		}
+
+		scope := resolveAIUserScope(ctx, pool, user)
+		res, err := estimatorService.EstimateBill(ctx, scope, input.Body)
+		if err != nil {
+			return nil, mapAIError("ไม่สามารถประมาณการค่าใช้จ่ายด้วย AI ได้", estimatorService.Model(), err)
+		}
+		return &AIEstimateBillOutput{Body: *res}, nil
 	})
 
 	// POST /api/ai/bills/extract-document

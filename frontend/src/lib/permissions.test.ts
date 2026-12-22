@@ -9,6 +9,8 @@ describe("Permissions Helper", () => {
     expect(ALL_PERMISSION_IDS).toContain("/bills");
     expect(ALL_PERMISSION_IDS).toContain("/settings");
     expect(ALL_PERMISSION_IDS).toContain("/service-tracking");
+    expect(ALL_PERMISSION_IDS).toContain("/budget-transfers");
+    expect(getPermissionTitle("/budget-transfers")).toBe("โอนงบให้หน่วยลูก");
   });
 
   it("should allow /service-tracking if explicitly permitted or user has /services or /dashboard", () => {
@@ -101,3 +103,92 @@ describe("Permissions Helper", () => {
   });
 });
 
+describe("hasPageAccess for /budget-transfers", () => {
+  it("allows admin, strategy_finance, and central_staff even without child departments", () => {
+    expect(
+      hasPageAccess(
+        { role: "admin", permissions: ["*"], hasChildDepartments: false },
+        "/budget-transfers",
+      ),
+    ).toBe(true);
+    expect(
+      hasPageAccess(
+        { role: "strategy_finance", permissions: ["/budgets"], hasChildDepartments: false },
+        "/budget-transfers",
+      ),
+    ).toBe(true);
+    expect(
+      hasPageAccess(
+        { role: "central_staff", permissions: ["/budgets"], hasChildDepartments: false },
+        "/budget-transfers",
+      ),
+    ).toBe(true);
+  });
+
+  it("allows department user when hasChildDepartments is true", () => {
+    expect(
+      hasPageAccess(
+        { role: "user", permissions: ["/dashboard", "/bills"], hasChildDepartments: true },
+        "/budget-transfers",
+      ),
+    ).toBe(true);
+    expect(
+      hasPageAccess(
+        { role: "regional_staff", permissions: [], hasChildDepartments: true },
+        "/budget-transfers",
+      ),
+    ).toBe(true);
+  });
+
+  it("denies non-central user when hasChildDepartments is false even if role permissions include /budget-transfers", () => {
+    expect(
+      hasPageAccess(
+        {
+          role: "user",
+          permissions: ["/dashboard", "/budget-transfers"],
+          hasChildDepartments: false,
+        },
+        "/budget-transfers",
+      ),
+    ).toBe(false);
+    expect(
+      hasPageAccess(
+        {
+          role: "regional_staff",
+          permissions: ["/dashboard", "/budget-transfers"],
+          hasChildDepartments: false,
+        },
+        "/budget-transfers",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("hasPageAccess for /personnel", () => {
+  it("registers /personnel in ALL_PERMISSION_IDS with Thai title", () => {
+    expect(ALL_PERMISSION_IDS).toContain("/personnel");
+    expect(getPermissionTitle("/personnel")).toBe("จัดการบุคลากร");
+  });
+
+  it("allows admin, central_staff, strategy_finance, and auditor by role fallback", () => {
+    expect(hasPageAccess({ role: "admin", permissions: [] }, "/personnel")).toBe(true);
+    expect(
+      hasPageAccess({ role: "central_staff", permissions: ["/departments"] }, "/personnel"),
+    ).toBe(true);
+    expect(
+      hasPageAccess({ role: "strategy_finance", permissions: ["/budgets"] }, "/personnel"),
+    ).toBe(true);
+    expect(
+      hasPageAccess({ role: "auditor", permissions: ["/audits"] }, "/personnel"),
+    ).toBe(true);
+  });
+
+  it("denies regular department user unless explicitly granted in permissions", () => {
+    expect(
+      hasPageAccess({ role: "user", permissions: ["/dashboard", "/bills"] }, "/personnel"),
+    ).toBe(false);
+    expect(
+      hasPageAccess({ role: "user", permissions: ["/dashboard", "/personnel"] }, "/personnel"),
+    ).toBe(true);
+  });
+});

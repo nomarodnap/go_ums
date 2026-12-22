@@ -10,6 +10,7 @@ import {
   Activity,
   BarChart3,
   User,
+  Users,
   Bell,
   BellRing,
   Pencil,
@@ -18,6 +19,8 @@ import {
   Sparkles,
   Archive,
   ShieldAlert,
+  Wallet,
+  ArrowLeftRight,
 } from "lucide-react";
 
 import {
@@ -128,6 +131,17 @@ const navMain = [
     staffOnly: true,
   },
   {
+    title: "การจัดสรรงบประมาณ",
+    url: "/budgets",
+    icon: Wallet,
+    staffOnly: true,
+  },
+  {
+    title: "โอนงบให้หน่วยลูก",
+    url: "/budget-transfers",
+    icon: ArrowLeftRight,
+  },
+  {
     title: "ศูนย์รวมรายงาน",
     url: "/reports",
     icon: FileText,
@@ -146,6 +160,12 @@ const navMain = [
     staffOnly: true,
   },
   {
+    title: "จัดการบุคลากร",
+    url: "/personnel",
+    icon: Users,
+    staffOnly: true,
+  },
+  {
     title: "ตั้งค่าระบบ",
     url: "/settings",
     icon: Settings,
@@ -158,6 +178,7 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
     id?: string;
     name: string;
     department: string;
+    hasChildDepartments?: boolean;
     email?: string;
     image?: string | null;
     phone?: string;
@@ -223,6 +244,9 @@ export function AppSidebar({ user: initialUser, ...props }: AppSidebarProps) {
     email: apiUser?.email || (initialUser as any)?.email || "",
     image: (apiUser as any)?.image || (initialUser as any)?.image || null,
     department: apiUser?.departmentName || initialUser?.department || "กรมประมง",
+    hasChildDepartments: Boolean(
+      (apiUser as any)?.hasChildDepartments ?? initialUser?.hasChildDepartments,
+    ),
     role: apiUser?.role || initialUser?.role || "user",
     roleName: (apiUser as any)?.roleName || (initialUser as any)?.roleName,
     permissions: (apiUser as any)?.permissions || (initialUser as any)?.permissions || [],
@@ -314,7 +338,7 @@ export function AppSidebar({ user: initialUser, ...props }: AppSidebarProps) {
           <SidebarMenuItem className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
             <SidebarMenuButton
               size="lg"
-              tooltip="กรมประมง — ระบบสาธารณูปโภค"
+              tooltip="ระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง"
               render={<Link href={landingPage} />}
               className="rounded-xl hover:bg-black/5 dark:hover:bg-white/5 transition-all p-2 h-auto group-data-[collapsible=icon]:size-9 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:justify-center"
             >
@@ -333,7 +357,7 @@ export function AppSidebar({ user: initialUser, ...props }: AppSidebarProps) {
                   กรมประมง
                 </span>
                 <span className="truncate text-xs text-muted-foreground font-normal">
-                  ระบบสาธารณูปโภค
+                  ระบบบริหารจัดการค่าสาธารณูปโภค
                 </span>
               </div>
             </SidebarMenuButton>
@@ -356,6 +380,9 @@ export function AppSidebar({ user: initialUser, ...props }: AppSidebarProps) {
                     return null;
                   }
                 } else {
+                  if (item.url === "/budget-transfers" && !hasPageAccess(user, "/budget-transfers")) {
+                    return null;
+                  }
                   if (item.hideForAdmin && user?.role === "admin") {
                     return null;
                   }

@@ -22,7 +22,7 @@ func NewEmailService(cfg *config.Config) *EmailService {
 
 // SendResetPasswordEmail sends a password setup or reset email using the Department of Fisheries template
 func (s *EmailService) SendResetPasswordEmail(toEmail, toName, resetURL string) error {
-	subject := "ตั้งรหัสผ่านเพื่อเข้าใช้งานระบบรายงานค่าสาธารณูปโภค กรมประมง"
+	subject := "ตั้งรหัสผ่านเพื่อเข้าใช้งานระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง"
 
 	name := toName
 	if name == "" {
@@ -38,7 +38,7 @@ func (s *EmailService) SendResetPasswordEmail(toEmail, toName, resetURL string) 
 <body style="margin: 0; padding: 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; color: #1e293b;">
     <div style="max-width: 560px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
         <div style="background: linear-gradient(135deg, #0284c7 0%%, #0369a1 100%%); padding: 32px 24px; text-align: center; color: #ffffff;">
-            <h1 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.025em;">ระบบรายงานค่าสาธารณูปโภค</h1>
+            <h1 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.025em;">ระบบบริหารจัดการค่าสาธารณูปโภค</h1>
             <p style="margin: 6px 0 0 0; font-size: 13px; opacity: 0.9;">กรมประมง กระทรวงเกษตรและสหกรณ์</p>
         </div>
         <div style="padding: 32px 24px;">
@@ -86,7 +86,7 @@ func (s *EmailService) SendMail(toEmail, subject, htmlBody string) error {
 
 	fromName := s.cfg.SMTPFromName
 	if fromName == "" {
-		fromName = "ระบบรายงานค่าสาธารณูปโภค กรมประมง"
+		fromName = "ระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง"
 	}
 	fromEmail := s.cfg.SMTPFromEmail
 	if fromEmail == "" {

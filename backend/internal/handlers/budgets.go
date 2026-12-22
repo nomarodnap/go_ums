@@ -2,11 +2,14 @@ package handlers
 
 import (
 	"context"
+	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/dof/ums-backend/internal/auth"
+	"github.com/dof/ums-backend/internal/service"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -18,11 +21,18 @@ type BudgetDTO struct {
 	FundSource        *string   `json:"fundSource,omitempty"`
 	AllocatedAmount   float64   `json:"allocatedAmount"`
 	TransferredAmount float64   `json:"transferredAmount"`
+	NetAmount         float64   `json:"netAmount"`
+	SpentAmount       float64   `json:"spentAmount"`
+	RemainingAmount   float64   `json:"remainingAmount"`
 	DepartmentID      string    `json:"departmentId"`
 	DepartmentName    *string   `json:"departmentName,omitempty"`
 	FiscalYear        int       `json:"fiscalYear"`
 	CreatedAt         time.Time `json:"createdAt"`
 	UpdatedAt         time.Time `json:"updatedAt"`
+}
+
+type DepartmentBudgetBalancesOutput struct {
+	Body service.DepartmentBudgetBalancesDTO `json:"body"`
 }
 
 type BudgetCodeDTO struct {
@@ -69,6 +79,8 @@ type UpdateBudgetCodeInput struct {
 }
 
 func RegisterBudgetRoutes(api huma.API, pool *pgxpool.Pool) {
+	balanceSvc := service.NewBudgetBalanceService(pool)
+
 	// List Budgets
 	huma.Register(api, huma.Operation{
 		OperationID: "listBudgets",
@@ -91,9 +103,16 @@ func RegisterBudgetRoutes(api huma.API, pool *pgxpool.Pool) {
 		var args []interface{}
 		argIdx := 1
 		if input.FiscalYear > 0 {
-			query += " AND b.fiscal_year = $1"
-			args = append(args, input.FiscalYear)
-			argIdx++
+			fyCE := input.FiscalYear
+			fyBE := input.FiscalYear
+			if input.FiscalYear >= 2400 {
+				fyCE = input.FiscalYear - 543
+			} else {
+				fyBE = input.FiscalYear + 543
+			}
+			query += " AND b.fiscal_year IN ($1, $2)"
+			args = append(args, fyCE, fyBE)
+			argIdx = 3
 		}
 		if input.DepartmentID != "" {
 			query += " AND b.department_id = $" + string(rune('0'+argIdx))
@@ -107,7 +126,8 @@ func RegisterBudgetRoutes(api huma.API, pool *pgxpool.Pool) {
 		}
 		defer rows.Close()
 
-		var results []BudgetDTO
+		results := make([]BudgetDTO, 0)
+		fiscalYearsSeen := make(map[int]struct{})
 		for rows.Next() {
 			var b BudgetDTO
 			if err := rows.Scan(
@@ -115,11 +135,56 @@ func RegisterBudgetRoutes(api huma.API, pool *pgxpool.Pool) {
 				&b.TransferredAmount, &b.DepartmentID, &b.DepartmentName, &b.FiscalYear,
 				&b.CreatedAt, &b.UpdatedAt,
 			); err == nil {
+				b.NetAmount = math.Round((b.AllocatedAmount+b.TransferredAmount)*100) / 100
+				b.RemainingAmount = b.NetAmount
 				results = append(results, b)
+				if fyBE := service.NormalizeFiscalYearBE(b.FiscalYear); fyBE > 0 {
+					fiscalYearsSeen[fyBE] = struct{}{}
+				}
+			}
+		}
+
+		// Enrich with PAID "งบประมาณ" spending per (fiscalYearBE, departmentId, budgetCode)
+		spentByFY := make(map[int]map[string]float64, len(fiscalYearsSeen))
+		for fyBE := range fiscalYearsSeen {
+			if m, sErr := balanceSvc.GetSpentByDepartmentAndCode(ctx, fyBE, input.DepartmentID); sErr == nil {
+				spentByFY[fyBE] = m
+			}
+		}
+		for i := range results {
+			fyBE := service.NormalizeFiscalYearBE(results[i].FiscalYear)
+			if m, ok := spentByFY[fyBE]; ok {
+				key := strings.TrimSpace(results[i].DepartmentID) + "|" + strings.TrimSpace(results[i].BudgetCode)
+				spent := m[key]
+				results[i].SpentAmount = math.Round(spent*100) / 100
+				results[i].RemainingAmount = math.Round((results[i].NetAmount-results[i].SpentAmount)*100) / 100
 			}
 		}
 
 		return &ListBudgetsOutput{Body: results}, nil
+	})
+
+	// Get Department Budget Balances (for Bill Forms & Live Remaining Budget Checks)
+	huma.Register(api, huma.Operation{
+		OperationID: "getDepartmentBudgetBalances",
+		Method:      http.MethodGet,
+		Path:        "/api/budgets/balances",
+		Summary:     "Get net remaining budget balances for a department and fiscal year",
+		Tags:        []string{"Budgets"},
+	}, func(ctx context.Context, input *struct {
+		DepartmentID  string `query:"departmentId" doc:"Department ID"`
+		FiscalYear    int    `query:"fiscalYear" doc:"Fiscal Year (BE or CE)"`
+		ExcludeBillID string `query:"excludeBillId" doc:"Optional bill ID to exclude when editing an existing bill"`
+	}) (*DepartmentBudgetBalancesOutput, error) {
+		deptID := strings.TrimSpace(input.DepartmentID)
+		if deptID == "" {
+			return nil, huma.Error400BadRequest("กรุณาระบุหน่วยงาน (departmentId)")
+		}
+		res, err := balanceSvc.GetDepartmentBalances(ctx, deptID, input.FiscalYear, input.ExcludeBillID)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("ไม่สามารถโหลดข้อมูลงบสุทธิคงเหลือได้: " + err.Error())
+		}
+		return &DepartmentBudgetBalancesOutput{Body: *res}, nil
 	})
 
 	// List Budget Codes

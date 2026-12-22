@@ -68,7 +68,7 @@ export default function UtilityReportPage() {
       <LoadingEffect
         fullScreen
         message="กำลังรวบรวมข้อมูลรายงานค่าสาธารณูปโภค..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }

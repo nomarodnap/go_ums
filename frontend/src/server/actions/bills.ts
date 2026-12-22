@@ -57,6 +57,220 @@ async function saveFile(file: File | null) {
   return data.url;
 }
 
+const ALLOWED_FUND_SOURCES = [
+  "งบประมาณ",
+  "เงินทุนหมุนเวียน",
+  "เงินนอกงบประมาณอื่นๆ",
+  "เงินสมทบ",
+] as const;
+
+type ParsedDisbursementInput = {
+  id?: string;
+  fundSource: string;
+  paymentDate: string;
+  budgetCode: string;
+  paymentDocNumber: string;
+  docType: string;
+  accountCode: string;
+  paidAmount: number;
+  existingAttachmentUrl?: string | null;
+};
+
+function parseDisbursementsFromFormData(
+  formData: FormData,
+  fallback: {
+    paymentDate?: string;
+    budgetCode?: string;
+    paymentDocNumber?: string;
+    docType?: string;
+    accountCode?: string;
+    paidAmount?: number;
+  },
+): { items: ParsedDisbursementInput[]; fromJson: boolean } {
+  const rawJson = formData.get("disbursementsJson")?.toString()?.trim();
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed)) {
+        const items: ParsedDisbursementInput[] = parsed.map((entry: any) => ({
+          id: typeof entry?.id === "string" ? entry.id : undefined,
+          fundSource: String(entry?.fundSource ?? "").trim(),
+          paymentDate: String(entry?.paymentDate ?? "").trim(),
+          budgetCode: String(entry?.budgetCode ?? "").trim(),
+          paymentDocNumber: String(entry?.paymentDocNumber ?? "").trim(),
+          docType: String(entry?.docType ?? "").trim(),
+          accountCode: String(entry?.accountCode ?? fallback.accountCode ?? "").trim(),
+          paidAmount: Number(entry?.paidAmount ?? 0),
+          existingAttachmentUrl:
+            typeof entry?.existingAttachmentUrl === "string" && entry.existingAttachmentUrl.trim()
+              ? entry.existingAttachmentUrl.trim()
+              : null,
+        }));
+        return { items, fromJson: true };
+      }
+    } catch {
+      return { items: [], fromJson: true };
+    }
+  }
+
+  return {
+    fromJson: false,
+    items: [
+      {
+        fundSource: "งบประมาณ",
+        paymentDate: String(fallback.paymentDate ?? "").trim(),
+        budgetCode: String(fallback.budgetCode ?? "").trim(),
+        paymentDocNumber: String(fallback.paymentDocNumber ?? "").trim(),
+        docType: String(fallback.docType ?? "").trim(),
+        accountCode: String(fallback.accountCode ?? "").trim(),
+        paidAmount: Number(fallback.paidAmount ?? 0),
+      },
+    ],
+  };
+}
+
+function validateSplitDisbursements(
+  items: ParsedDisbursementInput[],
+  invoiceAmount: number | undefined,
+  costCenterCode: string | undefined,
+  formData: FormData,
+  fromJson: boolean,
+  existingBill?: any,
+): {
+  errors: Record<string, string[]>;
+  filesByIdx: (File | null)[];
+  resolvedExistingUrlByIdx: (string | null)[];
+} {
+  const errors: Record<string, string[]> = {};
+  const filesByIdx: (File | null)[] = [];
+  const resolvedExistingUrlByIdx: (string | null)[] = [];
+
+  const addErr = (key: string, msg: string) => {
+    if (!errors[key]) errors[key] = [];
+    errors[key].push(msg);
+  };
+
+  if (!costCenterCode || costCenterCode.trim() === "" || costCenterCode.trim() === "-") {
+    addErr(
+      "costCenterCode",
+      "ไม่พบรหัสศูนย์ต้นทุนของหน่วยงานที่เบิกจ่าย (กรุณาตรวจสอบข้อมูลหน่วยงานหรือระบุหน่วยงานฝากเบิก)",
+    );
+  }
+
+  if (items.length === 0) {
+    addErr("disbursements", "กรุณาเลือกประเภทการเบิกจ่ายอย่างน้อย 1 ประเภท");
+    return { errors, filesByIdx, resolvedExistingUrlByIdx };
+  }
+  if (items.length > ALLOWED_FUND_SOURCES.length) {
+    addErr("disbursements", "เลือกประเภทการเบิกจ่ายได้ไม่เกิน 4 ประเภท");
+    return { errors, filesByIdx, resolvedExistingUrlByIdx };
+  }
+
+  // Collect valid existing attachment URLs from existingBill in edit mode
+  const existingByFund = new Map<string, string>();
+  if (existingBill) {
+    if (Array.isArray(existingBill.disbursements)) {
+      for (const d of existingBill.disbursements) {
+        const url = d?.attachmentDirectPayment || d?.attachmentKtbReport;
+        if (d?.fundSource && url) existingByFund.set(String(d.fundSource), String(url));
+      }
+    }
+    const legacyUrl = existingBill.attachmentDirectPayment || existingBill.attachmentKtbReport;
+    if (legacyUrl && existingByFund.size === 0) {
+      const legacyFund = (ALLOWED_FUND_SOURCES as readonly string[]).includes(
+        String(existingBill.fundSource || "").trim(),
+      )
+        ? String(existingBill.fundSource).trim()
+        : "งบประมาณ";
+      existingByFund.set(legacyFund, String(legacyUrl));
+    }
+  }
+
+  const seenFunds = new Set<string>();
+  let totalSatang = 0;
+
+  items.forEach((item, idx) => {
+    const prefix = `disbursements.${idx}`;
+    if (!(ALLOWED_FUND_SOURCES as readonly string[]).includes(item.fundSource)) {
+      addErr("disbursements", `ประเภทการเบิกจ่าย "${item.fundSource}" ไม่ถูกต้อง`);
+    } else if (seenFunds.has(item.fundSource)) {
+      addErr("disbursements", `ประเภทการเบิกจ่าย "${item.fundSource}" ซ้ำกัน`);
+    } else {
+      seenFunds.add(item.fundSource);
+    }
+
+    if (!item.paymentDate) {
+      addErr(`${prefix}.paymentDate`, "กรุณาระบุวันที่เอกสาร");
+    }
+    if (!item.budgetCode) {
+      addErr(`${prefix}.budgetCode`, "กรุณาระบุหรือเลือกรหัสงบประมาณ");
+    }
+    if (!item.paymentDocNumber) {
+      addErr(`${prefix}.paymentDocNumber`, "กรุณาระบุเลขเอกสาร");
+    }
+    if (!item.docType) {
+      addErr(`${prefix}.docType`, "กรุณาระบุประเภทเอกสาร (เช่น KC)");
+    }
+    if (!item.accountCode) {
+      addErr(`${prefix}.accountCode`, "กรุณาระบุรหัสแยกประเภท");
+    }
+    if (!Number.isFinite(item.paidAmount) || Math.round(item.paidAmount * 100) <= 0) {
+      addErr(`${prefix}.paidAmount`, "กรุณาระบุจำนวนเงินที่เบิกจ่ายมากกว่า 0 บาท");
+    } else {
+      totalSatang += Math.round(item.paidAmount * 100);
+    }
+
+    const indexedFile = formData.get(`attachmentDirectPayment_${idx}`) as File | null;
+    const legacyFile =
+      !fromJson && idx === 0
+        ? ((formData.get("attachmentDirectPayment") as File | null) ||
+            (formData.get("attachmentKtbReport") as File | null))
+        : null;
+    const file = indexedFile && indexedFile.size > 0
+      ? indexedFile
+      : legacyFile && legacyFile.size > 0
+        ? legacyFile
+        : null;
+    filesByIdx.push(file);
+
+    const preservedUrl =
+      existingByFund.get(item.fundSource) || item.existingAttachmentUrl || null;
+    resolvedExistingUrlByIdx.push(preservedUrl);
+
+    if (!file && !preservedUrl) {
+      addErr(
+        `${prefix}.attachmentDirectPayment`,
+        `กรุณาแนบไฟล์รายงานจ่ายตรง / รายงาน KTB (${item.fundSource || "การเบิกจ่าย"})`,
+      );
+    }
+  });
+
+  if (invoiceAmount !== undefined && Number.isFinite(invoiceAmount)) {
+    const invoiceSatang = Math.round(invoiceAmount * 100);
+    if (totalSatang !== invoiceSatang) {
+      const diffSatang = invoiceSatang - totalSatang;
+      const fmt = (s: number) =>
+        (s / 100).toLocaleString("th-TH", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+      if (diffSatang > 0) {
+        addErr(
+          "disbursementsTotal",
+          `ผลรวมจำนวนเงินที่เบิกจ่าย (฿${fmt(totalSatang)}) ต้องเท่ากับรวมเป็นจำนวนเงินในใบแจ้งหนี้ (฿${fmt(invoiceSatang)}) พอดี — ยังขาดอีก ฿${fmt(diffSatang)}`,
+        );
+      } else {
+        addErr(
+          "disbursementsTotal",
+          `ผลรวมจำนวนเงินที่เบิกจ่าย (฿${fmt(totalSatang)}) ต้องเท่ากับรวมเป็นจำนวนเงินในใบแจ้งหนี้ (฿${fmt(invoiceSatang)}) พอดี — เกินอยู่ ฿${fmt(-diffSatang)}`,
+        );
+      }
+    }
+  }
+
+  return { errors, filesByIdx, resolvedExistingUrlByIdx };
+}
+
 const createBillSchema = z
   .object({
     departmentId: z.string().min(1, "กรุณาเลือกหน่วยงาน"),
@@ -146,67 +360,6 @@ const createBillSchema = z
         });
       }
     }
-
-    if (data.paymentStatus === "PAID") {
-      if (!data.paymentDate) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "กรุณาระบุวันที่เอกสาร",
-          path: ["paymentDate"],
-        });
-      }
-      if (
-        !data.costCenterCode ||
-        data.costCenterCode.trim() === "" ||
-        data.costCenterCode === "-"
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message:
-            "ไม่พบรหัสศูนย์ต้นทุนของหน่วยงานที่เบิกจ่าย (กรุณาตรวจสอบข้อมูลหน่วยงานหรือระบุหน่วยงานฝากเบิก)",
-          path: ["costCenterCode"],
-        });
-      }
-      if (!data.budgetCode || data.budgetCode.trim() === "") {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "กรุณาระบุหรือเลือกรหัสงบประมาณ",
-          path: ["budgetCode"],
-        });
-      }
-      if (!data.paymentDocNumber || data.paymentDocNumber.trim() === "") {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "กรุณาระบุเลขเอกสาร",
-          path: ["paymentDocNumber"],
-        });
-      }
-      if (!data.docType || data.docType.trim() === "") {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "กรุณาระบุประเภทเอกสาร (เช่น KC)",
-          path: ["docType"],
-        });
-      }
-      if (!data.accountCode || data.accountCode.trim() === "") {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "กรุณาระบุรหัสแยกประเภท",
-          path: ["accountCode"],
-        });
-      }
-      if (
-        data.paidAmount === undefined ||
-        isNaN(data.paidAmount) ||
-        data.paidAmount <= 0
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "กรุณาระบุจำนวนเงินที่เบิกจ่าย",
-          path: ["paidAmount"],
-        });
-      }
-    }
   });
 
 const updateBillSchema = createBillSchema.extend({
@@ -251,54 +404,62 @@ export async function createBill(prevState: unknown, formData: FormData) {
     };
 
     const parsed = createBillSchema.safeParse(rawData);
-    if (!parsed.success) {
-      return {
-        success: false,
-        error: parsed.error.flatten().fieldErrors,
-      };
+    const mergedErrors: Record<string, string[]> = parsed.success
+      ? {}
+      : { ...(parsed.error.flatten().fieldErrors as Record<string, string[]>) };
+
+    const paymentStatusVal = String(rawData.paymentStatus || "PENDING");
+    const invoiceStatusVal = String(rawData.invoiceStatus || "RECEIVED");
+    const invoiceAmountNum =
+      rawData.amountBaht !== undefined && rawData.amountBaht !== ""
+        ? Number(rawData.amountBaht)
+        : undefined;
+
+    const { items: parsedDisbursements, fromJson: disbFromJson } =
+      paymentStatusVal === "PAID"
+        ? parseDisbursementsFromFormData(formData, {
+            paymentDate: rawData.paymentDate as string | undefined,
+            budgetCode: rawData.budgetCode as string | undefined,
+            paymentDocNumber: rawData.paymentDocNumber as string | undefined,
+            docType: rawData.docType as string | undefined,
+            accountCode: rawData.accountCode as string | undefined,
+            paidAmount: rawData.paidAmount ? Number(rawData.paidAmount) : undefined,
+          })
+        : { items: [], fromJson: false };
+
+    let disbFiles: (File | null)[] = [];
+    if (paymentStatusVal === "PAID") {
+      const disbCheck = validateSplitDisbursements(
+        parsedDisbursements,
+        invoiceAmountNum,
+        rawData.costCenterCode as string | undefined,
+        formData,
+        disbFromJson,
+      );
+      Object.assign(mergedErrors, disbCheck.errors);
+      disbFiles = disbCheck.filesByIdx;
     }
 
     const invoiceFile = formData.get("attachmentInvoice") as File | null;
     const receiptFile = formData.get("attachmentReceipt") as File | null;
-    const directPaymentFile = formData.get(
-      "attachmentDirectPayment",
-    ) as File | null;
-    const ktbReportFile = formData.get("attachmentKtbReport") as File | null;
 
-    const fileErrors: Record<string, string[]> = {};
-    if (
-      parsed.data.invoiceStatus === "RECEIVED" &&
-      (!invoiceFile || invoiceFile.size === 0)
-    ) {
-      fileErrors.attachmentInvoice = ["กรุณาแนบไฟล์เอกสารใบแจ้งหนี้"];
+    if (invoiceStatusVal === "RECEIVED" && (!invoiceFile || invoiceFile.size === 0)) {
+      mergedErrors.attachmentInvoice = ["กรุณาแนบไฟล์เอกสารใบแจ้งหนี้"];
     }
 
     const receiptStatus =
-      parsed.data.paymentStatus !== "PAID"
+      paymentStatusVal !== "PAID"
         ? "NOT_RECEIVED"
         : ((formData.get("receiptStatus") as string) || "NOT_RECEIVED");
 
-    if (parsed.data.paymentStatus === "PAID") {
-      if (
-        (!directPaymentFile || directPaymentFile.size === 0) &&
-        (!ktbReportFile || ktbReportFile.size === 0)
-      ) {
-        fileErrors.attachmentDirectPayment = [
-          "กรุณาแนบไฟล์รายงานจ่ายตรง / รายงาน KTB",
-        ];
-      }
+    if (receiptStatus === "RECEIVED" && (!receiptFile || receiptFile.size === 0)) {
+      mergedErrors.attachmentReceipt = ["กรุณาแนบไฟล์ใบเสร็จรับเงิน"];
     }
 
-    if (receiptStatus === "RECEIVED") {
-      if (!receiptFile || receiptFile.size === 0) {
-        fileErrors.attachmentReceipt = ["กรุณาแนบไฟล์ใบเสร็จรับเงิน"];
-      }
-    }
-
-    if (Object.keys(fileErrors).length > 0) {
+    if (!parsed.success || Object.keys(mergedErrors).length > 0) {
       return {
         success: false,
-        error: fileErrors,
+        error: mergedErrors,
       };
     }
 
@@ -356,13 +517,35 @@ export async function createBill(prevState: unknown, formData: FormData) {
       }
     }
 
-    const [invoicePath, receiptPath, directPaymentPath, ktbReportPath] =
-      await Promise.all([
-        saveFile(invoiceFile),
-        saveFile(receiptFile),
-        saveFile(directPaymentFile),
-        saveFile(ktbReportFile),
-      ]);
+    const [invoicePath, receiptPath, uploadedDisbPaths] = await Promise.all([
+      saveFile(invoiceFile),
+      saveFile(receiptFile),
+      Promise.all(disbFiles.map((f) => saveFile(f))),
+    ]);
+
+    const disbursementsPayload =
+      parsed.data.paymentStatus === "PAID"
+        ? parsedDisbursements.map((item, idx) => ({
+            fundSource: item.fundSource,
+            paymentDate: item.paymentDate ? new Date(item.paymentDate).toISOString() : undefined,
+            costCenterCode: parsed.data.costCenterCode || undefined,
+            budgetCode: item.budgetCode || undefined,
+            paymentDocNumber: item.paymentDocNumber || undefined,
+            docType: item.docType || undefined,
+            accountCode: item.accountCode || parsed.data.accountCode || undefined,
+            paidAmount: Math.round(item.paidAmount * 100) / 100,
+            attachmentDirectPayment: uploadedDisbPaths[idx] || undefined,
+            sortOrder: idx,
+          }))
+        : [];
+
+    const primaryDisb = disbursementsPayload[0];
+    const totalPaidFromDisb =
+      disbursementsPayload.length > 0
+        ? Math.round(
+            disbursementsPayload.reduce((acc, d) => acc + d.paidAmount, 0) * 100,
+          ) / 100
+        : undefined;
 
     const payload = {
       departmentId: parsed.data.departmentId,
@@ -386,20 +569,24 @@ export async function createBill(prevState: unknown, formData: FormData) {
       receivedDate: parsed.data.receivedDate ? new Date(parsed.data.receivedDate).toISOString() : undefined,
       sentToDisbursingDate: parsed.data.sentToDisbursingDate ? new Date(parsed.data.sentToDisbursingDate).toISOString() : undefined,
       disbursingReceivedDate: parsed.data.disbursingReceivedDate ? new Date(parsed.data.disbursingReceivedDate).toISOString() : undefined,
-      paymentDate: parsed.data.paymentDate ? new Date(parsed.data.paymentDate).toISOString() : undefined,
-      paymentDocNumber: parsed.data.paymentDocNumber || undefined,
-      docType: parsed.data.docType || undefined,
-      accountCode: parsed.data.accountCode || undefined,
-      budgetCode: parsed.data.budgetCode || undefined,
-      paidAmount: parsed.data.paidAmount !== undefined ? Number(parsed.data.paidAmount) : undefined,
+      paymentDate: primaryDisb?.paymentDate || undefined,
+      paymentDocNumber: primaryDisb?.paymentDocNumber || undefined,
+      docType: primaryDisb?.docType || undefined,
+      accountCode: primaryDisb?.accountCode || parsed.data.accountCode || undefined,
+      budgetCode: primaryDisb?.budgetCode || undefined,
+      fundSource:
+        disbursementsPayload.length > 0
+          ? disbursementsPayload.map((d) => d.fundSource).join(", ")
+          : undefined,
+      paidAmount: totalPaidFromDisb,
       paymentStatus: parsed.data.paymentStatus,
       invoiceStatus: parsed.data.invoiceStatus || "RECEIVED",
       attachmentInvoice: invoicePath || undefined,
       attachmentReceipt: receiptPath ? receiptPath : (receiptStatus === "NOT_RECEIVED" ? "" : undefined),
-      attachmentDirectPayment: directPaymentPath || undefined,
-      attachmentKtbReport: ktbReportPath || undefined,
+      attachmentDirectPayment: primaryDisb?.attachmentDirectPayment || undefined,
       isPendingBillOnly: false,
       depositUnitId: (parsed.data.disbursingType === "หน่วยฝากเบิก" || parsed.data.disbursingType === "หน่วยงานฝากเบิก") ? parsed.data.depositUnitId : undefined,
+      disbursements: disbursementsPayload,
     };
 
     const reqHeaders = await getAuthHeaders();
@@ -412,15 +599,29 @@ export async function createBill(prevState: unknown, formData: FormData) {
 
     if (!res.ok) {
       const errJson = await res.json().catch(() => ({}));
+      const errMsg = errJson.detail || errJson.title || "ไม่สามารถบันทึกค่าใช้จ่ายได้";
+      if (typeof errMsg === "string" && errMsg.includes("งบประมาณสุทธิคงเหลือไม่เพียงพอ")) {
+        const budgetIdx = disbursementsPayload.findIndex((d) => d.fundSource === "งบประมาณ");
+        if (budgetIdx >= 0) {
+          return {
+            success: false,
+            error: {
+              [`disbursements.${budgetIdx}.paidAmount`]: [errMsg],
+            },
+          };
+        }
+      }
       return {
         success: false,
-        error: errJson.detail || errJson.title || "ไม่สามารถบันทึกค่าใช้จ่ายได้",
+        error: errMsg,
       };
     }
 
     revalidatePath("/bills");
     revalidatePath("/all-bills");
     revalidatePath("/bill-tracking");
+    revalidatePath("/dashboard");
+    revalidatePath("/budgets");
     return { success: true };
   } catch (error: unknown) {
     console.error("Error creating bill:", error);
@@ -470,85 +671,122 @@ export async function updateBill(prevState: unknown, formData: FormData) {
     };
 
     const parsed = updateBillSchema.safeParse(rawData);
-    if (!parsed.success) {
-      return {
-        success: false,
-        error: parsed.error.flatten().fieldErrors,
-      };
-    }
+    const mergedErrors: Record<string, string[]> = parsed.success
+      ? {}
+      : { ...(parsed.error.flatten().fieldErrors as Record<string, string[]>) };
 
     const reqHeaders = await getAuthHeaders();
 
-    const existingRes = await fetch(
-      `${BACKEND_URL}/api/bills/${parsed.data.billId}`,
-      {
-        headers: reqHeaders,
-        cache: "no-store",
-      },
-    );
-    const existingJson = existingRes.ok
-      ? await existingRes.json().catch(() => ({}))
-      : {};
+    const existingRes = rawData.billId
+      ? await fetch(`${BACKEND_URL}/api/bills/${rawData.billId}`, {
+          headers: reqHeaders,
+          cache: "no-store",
+        })
+      : null;
+    const existingJson =
+      existingRes && existingRes.ok
+        ? await existingRes.json().catch(() => ({}))
+        : {};
     const existingBill = existingJson?.body || existingJson;
+
+    const paymentStatusVal = String(rawData.paymentStatus || "PENDING");
+    const invoiceStatusVal = String(rawData.invoiceStatus || "RECEIVED");
+    const invoiceAmountNum =
+      rawData.amountBaht !== undefined && rawData.amountBaht !== ""
+        ? Number(rawData.amountBaht)
+        : undefined;
+
+    const { items: parsedDisbursements, fromJson: disbFromJson } =
+      paymentStatusVal === "PAID"
+        ? parseDisbursementsFromFormData(formData, {
+            paymentDate: rawData.paymentDate as string | undefined,
+            budgetCode: rawData.budgetCode as string | undefined,
+            paymentDocNumber: rawData.paymentDocNumber as string | undefined,
+            docType: rawData.docType as string | undefined,
+            accountCode: rawData.accountCode as string | undefined,
+            paidAmount: rawData.paidAmount ? Number(rawData.paidAmount) : undefined,
+          })
+        : { items: [], fromJson: false };
+
+    let disbFiles: (File | null)[] = [];
+    let disbExistingUrls: (string | null)[] = [];
+    if (paymentStatusVal === "PAID") {
+      const disbCheck = validateSplitDisbursements(
+        parsedDisbursements,
+        invoiceAmountNum,
+        rawData.costCenterCode as string | undefined,
+        formData,
+        disbFromJson,
+        existingBill,
+      );
+      Object.assign(mergedErrors, disbCheck.errors);
+      disbFiles = disbCheck.filesByIdx;
+      disbExistingUrls = disbCheck.resolvedExistingUrlByIdx;
+    }
 
     const invoiceFile = formData.get("attachmentInvoice") as File | null;
     const receiptFile = formData.get("attachmentReceipt") as File | null;
-    const directPaymentFile = formData.get(
-      "attachmentDirectPayment",
-    ) as File | null;
-    const ktbReportFile = formData.get("attachmentKtbReport") as File | null;
 
-    const fileErrors: Record<string, string[]> = {};
     if (
-      parsed.data.invoiceStatus === "RECEIVED" &&
+      invoiceStatusVal === "RECEIVED" &&
       !existingBill?.attachmentInvoice &&
       (!invoiceFile || invoiceFile.size === 0)
     ) {
-      fileErrors.attachmentInvoice = ["กรุณาแนบไฟล์เอกสารใบแจ้งหนี้"];
+      mergedErrors.attachmentInvoice = ["กรุณาแนบไฟล์เอกสารใบแจ้งหนี้"];
     }
 
     const receiptStatus =
-      parsed.data.paymentStatus !== "PAID"
+      paymentStatusVal !== "PAID"
         ? "NOT_RECEIVED"
         : ((formData.get("receiptStatus") as string) ||
            (existingBill?.attachmentReceipt ? "RECEIVED" : "NOT_RECEIVED"));
 
-    if (parsed.data.paymentStatus === "PAID") {
-      if (
-        !existingBill?.attachmentDirectPayment &&
-        !existingBill?.attachmentKtbReport &&
-        (!directPaymentFile || directPaymentFile.size === 0) &&
-        (!ktbReportFile || ktbReportFile.size === 0)
-      ) {
-        fileErrors.attachmentDirectPayment = [
-          "กรุณาแนบไฟล์รายงานจ่ายตรง / รายงาน KTB",
-        ];
-      }
+    if (
+      receiptStatus === "RECEIVED" &&
+      !existingBill?.attachmentReceipt &&
+      (!receiptFile || receiptFile.size === 0)
+    ) {
+      mergedErrors.attachmentReceipt = ["กรุณาแนบไฟล์ใบเสร็จรับเงิน"];
     }
 
-    if (receiptStatus === "RECEIVED") {
-      if (
-        !existingBill?.attachmentReceipt &&
-        (!receiptFile || receiptFile.size === 0)
-      ) {
-        fileErrors.attachmentReceipt = ["กรุณาแนบไฟล์ใบเสร็จรับเงิน"];
-      }
-    }
-
-    if (Object.keys(fileErrors).length > 0) {
+    if (!parsed.success || Object.keys(mergedErrors).length > 0) {
       return {
         success: false,
-        error: fileErrors,
+        error: mergedErrors,
       };
     }
 
-    const [invoicePath, receiptPath, directPaymentPath, ktbReportPath] =
-      await Promise.all([
-        saveFile(invoiceFile),
-        saveFile(receiptFile),
-        saveFile(directPaymentFile),
-        saveFile(ktbReportFile),
-      ]);
+    const [invoicePath, receiptPath, uploadedDisbPaths] = await Promise.all([
+      saveFile(invoiceFile),
+      saveFile(receiptFile),
+      Promise.all(disbFiles.map((f) => saveFile(f))),
+    ]);
+
+    const disbursementsPayload =
+      parsed.data.paymentStatus === "PAID"
+        ? parsedDisbursements.map((item, idx) => ({
+            id: item.id || undefined,
+            fundSource: item.fundSource,
+            paymentDate: item.paymentDate ? new Date(item.paymentDate).toISOString() : undefined,
+            costCenterCode: parsed.data.costCenterCode || undefined,
+            budgetCode: item.budgetCode || undefined,
+            paymentDocNumber: item.paymentDocNumber || undefined,
+            docType: item.docType || undefined,
+            accountCode: item.accountCode || parsed.data.accountCode || undefined,
+            paidAmount: Math.round(item.paidAmount * 100) / 100,
+            attachmentDirectPayment:
+              uploadedDisbPaths[idx] || disbExistingUrls[idx] || undefined,
+            sortOrder: idx,
+          }))
+        : [];
+
+    const primaryDisb = disbursementsPayload[0];
+    const totalPaidFromDisb =
+      disbursementsPayload.length > 0
+        ? Math.round(
+            disbursementsPayload.reduce((acc, d) => acc + d.paidAmount, 0) * 100,
+          ) / 100
+        : undefined;
 
     const [yearStr, monthStr] = (parsed.data.billingMonth || "").split("-");
     const billingYear = parseInt(yearStr, 10) || new Date().getFullYear();
@@ -576,20 +814,24 @@ export async function updateBill(prevState: unknown, formData: FormData) {
       receivedDate: parsed.data.receivedDate ? new Date(parsed.data.receivedDate).toISOString() : undefined,
       sentToDisbursingDate: parsed.data.sentToDisbursingDate ? new Date(parsed.data.sentToDisbursingDate).toISOString() : undefined,
       disbursingReceivedDate: parsed.data.disbursingReceivedDate ? new Date(parsed.data.disbursingReceivedDate).toISOString() : undefined,
-      paymentDate: parsed.data.paymentDate ? new Date(parsed.data.paymentDate).toISOString() : undefined,
-      paymentDocNumber: parsed.data.paymentDocNumber || undefined,
-      docType: parsed.data.docType || undefined,
-      accountCode: parsed.data.accountCode || undefined,
-      budgetCode: parsed.data.budgetCode || undefined,
-      paidAmount: parsed.data.paidAmount !== undefined ? Number(parsed.data.paidAmount) : undefined,
+      paymentDate: primaryDisb?.paymentDate || undefined,
+      paymentDocNumber: primaryDisb?.paymentDocNumber || undefined,
+      docType: primaryDisb?.docType || undefined,
+      accountCode: primaryDisb?.accountCode || parsed.data.accountCode || undefined,
+      budgetCode: primaryDisb?.budgetCode || undefined,
+      fundSource:
+        disbursementsPayload.length > 0
+          ? disbursementsPayload.map((d) => d.fundSource).join(", ")
+          : undefined,
+      paidAmount: totalPaidFromDisb,
       paymentStatus: parsed.data.paymentStatus,
       invoiceStatus: parsed.data.invoiceStatus || "RECEIVED",
       attachmentInvoice: invoicePath || undefined,
       attachmentReceipt: receiptPath ? receiptPath : (receiptStatus === "NOT_RECEIVED" ? "" : undefined),
-      attachmentDirectPayment: directPaymentPath || undefined,
-      attachmentKtbReport: ktbReportPath || undefined,
+      attachmentDirectPayment: primaryDisb?.attachmentDirectPayment || undefined,
       isPendingBillOnly: parsed.data.disbursingType === "หน่วยฝากเบิก" || parsed.data.disbursingType === "หน่วยงานฝากเบิก",
       depositUnitId: (parsed.data.disbursingType === "หน่วยฝากเบิก" || parsed.data.disbursingType === "หน่วยงานฝากเบิก") ? parsed.data.depositUnitId : undefined,
+      disbursements: disbursementsPayload,
     };
 
     const res = await fetch(`${BACKEND_URL}/api/bills/${parsed.data.billId}`, {
@@ -600,15 +842,29 @@ export async function updateBill(prevState: unknown, formData: FormData) {
 
     if (!res.ok) {
       const errJson = await res.json().catch(() => ({}));
+      const errMsg = errJson.detail || errJson.title || "ไม่สามารถอัปเดตบิลค่าใช้จ่ายได้";
+      if (typeof errMsg === "string" && errMsg.includes("งบประมาณสุทธิคงเหลือไม่เพียงพอ")) {
+        const budgetIdx = disbursementsPayload.findIndex((d) => d.fundSource === "งบประมาณ");
+        if (budgetIdx >= 0) {
+          return {
+            success: false,
+            error: {
+              [`disbursements.${budgetIdx}.paidAmount`]: [errMsg],
+            },
+          };
+        }
+      }
       return {
         success: false,
-        error: errJson.detail || errJson.title || "ไม่สามารถอัปเดตบิลค่าใช้จ่ายได้",
+        error: errMsg,
       };
     }
 
     revalidatePath("/bills");
     revalidatePath("/all-bills");
     revalidatePath("/bill-tracking");
+    revalidatePath("/dashboard");
+    revalidatePath("/budgets");
     revalidatePath(`/bills/${parsed.data.billId}`);
     revalidatePath(`/bills/${parsed.data.billId}/edit`);
     return { success: true };

@@ -1077,11 +1077,12 @@ func (e *ToolExecutor) getBudgetOverview(ctx context.Context, scope UserScope, a
 	}
 
 	fiscalYearBE := NormalizeFiscalYearBE(argInt(args, "fiscal_year", 0), e.now())
+	fiscalYearCE := fiscalYearBE - 543
 
-	where := []string{"b.fiscal_year = $1"}
-	qArgs := []any{fiscalYearBE}
+	where := []string{"b.fiscal_year IN ($1, $2)"}
+	qArgs := []any{fiscalYearBE, fiscalYearCE}
 	if deptID != "" {
-		where = append(where, "b.department_id = $2")
+		where = append(where, "b.department_id = $3")
 		qArgs = append(qArgs, deptID)
 	}
 	whereClause := strings.Join(where, " AND ")

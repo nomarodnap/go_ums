@@ -30,9 +30,11 @@ type AuditFlags struct {
 
 type StatisticalAnomalyResult struct {
 	IsAnomaly           bool    `json:"isAnomaly"`
-	Method              string  `json:"method"` // ZSCORE_IQR, ZSCORE, IQR, FLAT_30_PCT, FALLBACK_30_PCT, NONE
+	Method              string  `json:"method"` // ZSCORE_IQR, ZSCORE, IQR, FLAT_30_PCT, FALLBACK_30_PCT, AI_ESTIMATE_30_PCT, AI_ESTIMATE_STATISTICAL, NONE
 	SampleCount         int     `json:"sampleCount"`
 	CurrentAmount       float64 `json:"currentAmount"`
+	EstimatedAmount     float64 `json:"estimatedAmount,omitempty"`
+	PctDiffFromEstimate float64 `json:"pctDiffFromEstimate,omitempty"`
 	Mean                float64 `json:"mean"`
 	StdDev              float64 `json:"stdDev"`
 	Median              float64 `json:"median"`
@@ -59,6 +61,7 @@ type BillAuditInput struct {
 	BillingMonth            int
 	BillingYear             int
 	InvoiceAmount           float64
+	EstimatedAmount         float64
 	InvoiceDate             *time.Time
 	ReceivedDate            *time.Time
 	SentToDisbursingDate    *time.Time
@@ -88,11 +91,11 @@ func percentileSorted(sorted []float64, p float64) float64 {
 	return sorted[lo] + frac*(sorted[hi]-sorted[lo])
 }
 
-// DetectStatisticalAnomaly evaluates whether current expense is anomalous against historical bills.
+// DetectStatisticalAnomaly evaluates whether current expense is abnormally HIGH against historical bills (upper-tail only).
 // Hybrid strategy:
-// - When >= 4 valid historical periods exist: uses sample Z-score (|z| >= 2.0) and IQR fences ([Q1 - 1.5*IQR, Q3 + 1.5*IQR]),
-//   guarded by practical deviation (>= 15% from median/mean AND >= 50 THB) or >30% when variance is flat.
-// - When 1-3 valid historical periods exist: falls back to >30% deviation from the historical mean.
+// - When >= 4 valid historical periods exist: uses sample Z-score (z >= +2.0) and upper IQR fence (current > Q3 + 1.5*IQR),
+//   guarded by practical upward deviation (>= +15% from median/mean AND >= +50 THB) or >+30% when variance is flat.
+// - When 1-3 valid historical periods exist: falls back to >+30% above historical mean.
 func DetectStatisticalAnomaly(current float64, history []float64) StatisticalAnomalyResult {
 	res := StatisticalAnomalyResult{
 		Method:        "NONE",
@@ -153,46 +156,45 @@ func DetectStatisticalAnomaly(current float64, history []float64) StatisticalAno
 	if baseline <= 0 {
 		baseline = mean
 	}
-	absDiff := math.Abs(current - baseline)
+	diffFromBaseline := current - baseline
 	var pctFromBaseline float64
 	if baseline > 0 {
-		pctFromBaseline = (current - baseline) / baseline
+		pctFromBaseline = diffFromBaseline / baseline
 		res.PctDiffFromBaseline = math.Round(pctFromBaseline*1000) / 10 // percentage points e.g. 32.5
 	}
 
-	// Sparse history fallback (< 4 prior periods): compare vs historical mean with >30% rule
+	// Sparse history fallback (< 4 prior periods): upper-tail >+30% above historical mean
 	if n < 4 {
-		pctFromMean := math.Abs(current-mean) / mean
 		if mean > 0 {
-			res.PctDiffFromBaseline = math.Round(((current-mean)/mean)*1000) / 10
-		}
-		if pctFromMean > 0.30 {
-			res.IsAnomaly = true
-			res.Method = "FALLBACK_30_PCT"
+			pctFromMean := (current - mean) / mean
+			res.PctDiffFromBaseline = math.Round(pctFromMean*1000) / 10
+			if pctFromMean > 0.30 {
+				res.IsAnomaly = true
+				res.Method = "FALLBACK_30_PCT"
+			}
 		}
 		return res
 	}
 
-	// Statistical model (n >= 4): require practical significance guard to avoid tiny-variance false positives
-	pctAbs := math.Abs(pctFromBaseline)
+	// Statistical model (n >= 4): upper-tail only with practical significance guard
 	if stdDev <= 1e-6 && iqr <= 1e-6 {
-		if mean > 0 && math.Abs(current-mean)/mean > 0.30 {
+		if mean > 0 && (current-mean)/mean > 0.30 {
 			res.IsAnomaly = true
 			res.Method = "FLAT_30_PCT"
 		}
 		return res
 	}
 
-	if absDiff < 50.0 || pctAbs < 0.15 {
+	if diffFromBaseline < 50.0 || pctFromBaseline < 0.15 {
 		return res
 	}
 
 	rawZ := 0.0
 	if stdDev > 1e-6 {
-		rawZ = math.Abs((current - mean) / stdDev)
+		rawZ = (current - mean) / stdDev
 	}
 	zHit := stdDev > 1e-6 && rawZ >= 2.0
-	iqrHit := iqr > 1e-6 && (current > q3+1.5*iqr || current < q1-1.5*iqr)
+	iqrHit := iqr > 1e-6 && current > q3+1.5*iqr
 
 	switch {
 	case zHit && iqrHit:
@@ -204,6 +206,44 @@ func DetectStatisticalAnomaly(current float64, history []float64) StatisticalAno
 	case iqrHit:
 		res.IsAnomaly = true
 		res.Method = "IQR"
+	}
+
+	return res
+}
+
+// DetectExpenseAnomalyWithEstimate combines upper-tail Z-score/IQR history analysis with the AI estimated_amount:
+// - If current <= estimatedAmount * 1.20: seasonal protection suppresses false positives.
+// - If current > estimatedAmount * 1.30 AND (current - estimatedAmount) >= 50 THB: flags high anomaly.
+// - Between +20% and +30% of estimatedAmount (or when estimatedAmount <= 0): delegates to upper-tail Z-score/IQR.
+func DetectExpenseAnomalyWithEstimate(current float64, history []float64, estimatedAmount float64) StatisticalAnomalyResult {
+	res := DetectStatisticalAnomaly(current, history)
+	if current <= 0 || math.IsNaN(current) || math.IsInf(current, 0) {
+		return res
+	}
+	if estimatedAmount <= 0 || math.IsNaN(estimatedAmount) || math.IsInf(estimatedAmount, 0) {
+		return res
+	}
+
+	est := math.Round(estimatedAmount*100) / 100
+	diffFromEst := current - est
+	pctFromEst := diffFromEst / est
+	res.EstimatedAmount = est
+	res.PctDiffFromEstimate = math.Round(pctFromEst*1000) / 10
+
+	if pctFromEst <= 0.20+1e-9 {
+		res.IsAnomaly = false
+		res.Method = "NONE"
+		return res
+	}
+
+	if pctFromEst > 0.30 && diffFromEst >= 50.0 {
+		if res.IsAnomaly {
+			res.Method = "AI_ESTIMATE_STATISTICAL"
+		} else {
+			res.Method = "AI_ESTIMATE_30_PCT"
+		}
+		res.IsAnomaly = true
+		return res
 	}
 
 	return res
@@ -239,22 +279,23 @@ func hasOverlappingServiceToken(candidate *string, targetTokens []string) bool {
 }
 
 // ComputeBillStatisticalAnomaly fetches up to 12 prior historical bills for the same department,
-// utility type, and overlapping service number and computes Z-score/IQR/fallback anomaly statistics.
+// utility type, and overlapping service number and computes upper-tail Z-score/IQR + AI estimate anomaly statistics.
 func ComputeBillStatisticalAnomaly(ctx context.Context, pool *pgxpool.Pool, billID string) (StatisticalAnomalyResult, []BillHistoricalSample, error) {
 	var (
-		deptID        string
-		utilType      string
-		billingMonth  int
-		billingYear   int
-		serviceNumber *string
-		invoiceAmount *float64
-		paidAmount    *float64
+		deptID          string
+		utilType        string
+		billingMonth    int
+		billingYear     int
+		serviceNumber   *string
+		invoiceAmount   *float64
+		estimatedAmount *float64
+		paidAmount      *float64
 	)
 	err := pool.QueryRow(ctx, `
-		SELECT department_id, utility_type, billing_month, billing_year, service_number, invoice_amount, paid_amount
+		SELECT department_id, utility_type, billing_month, billing_year, service_number, invoice_amount, estimated_amount, paid_amount
 		FROM utility_bills
 		WHERE id = $1
-	`, billID).Scan(&deptID, &utilType, &billingMonth, &billingYear, &serviceNumber, &invoiceAmount, &paidAmount)
+	`, billID).Scan(&deptID, &utilType, &billingMonth, &billingYear, &serviceNumber, &invoiceAmount, &estimatedAmount, &paidAmount)
 	if err != nil {
 		return StatisticalAnomalyResult{Method: "NONE"}, nil, err
 	}
@@ -265,8 +306,12 @@ func ComputeBillStatisticalAnomaly(ctx context.Context, pool *pgxpool.Pool, bill
 	} else if paidAmount != nil && *paidAmount > 0 {
 		currentAmt = *paidAmount
 	}
+	estAmt := 0.0
+	if estimatedAmount != nil && *estimatedAmount > 0 {
+		estAmt = *estimatedAmount
+	}
 
-	return computeStatisticalAnomalyForBill(ctx, pool, billID, deptID, utilType, billingMonth, billingYear, serviceNumber, currentAmt)
+	return computeStatisticalAnomalyForBill(ctx, pool, billID, deptID, utilType, billingMonth, billingYear, serviceNumber, currentAmt, estAmt)
 }
 
 func computeStatisticalAnomalyForBill(
@@ -276,6 +321,7 @@ func computeStatisticalAnomalyForBill(
 	billingMonth, billingYear int,
 	serviceNumber *string,
 	currentBillAmount float64,
+	estimatedAmount float64,
 ) (StatisticalAnomalyResult, []BillHistoricalSample, error) {
 	if pool == nil || currentBillAmount <= 0 || billingMonth <= 0 || billingYear <= 0 {
 		return StatisticalAnomalyResult{Method: "NONE", CurrentAmount: currentBillAmount}, nil, nil
@@ -348,7 +394,7 @@ func computeStatisticalAnomalyForBill(
 		}
 	}
 
-	res := DetectStatisticalAnomaly(currentBillAmount, historyAmounts)
+	res := DetectExpenseAnomalyWithEstimate(currentBillAmount, historyAmounts, estimatedAmount)
 	return res, samples, nil
 }
 
@@ -405,17 +451,13 @@ func EvaluateBillAudits(input BillAuditInput) AuditFlags {
 		flags.IsDuplicate = true
 	}
 
-	// 8. Expense Anomaly: Hybrid Statistical Z-score/IQR when history >= 4, else fallback > 30%
-	if len(input.HistoricalAmounts) > 0 {
-		if stat := DetectStatisticalAnomaly(input.InvoiceAmount, input.HistoricalAmounts); stat.IsAnomaly {
+	// 8. Expense Anomaly: Upper-tail Z-score/IQR combined with AI estimated_amount
+	if len(input.HistoricalAmounts) > 0 || input.EstimatedAmount > 0 {
+		if stat := DetectExpenseAnomalyWithEstimate(input.InvoiceAmount, input.HistoricalAmounts, input.EstimatedAmount); stat.IsAnomaly {
 			flags.IsAnomalyExpense = true
 		}
 	} else if input.HistoricalAvgAmount > 0 {
-		diff := input.InvoiceAmount - input.HistoricalAvgAmount
-		if diff < 0 {
-			diff = -diff
-		}
-		pct := diff / input.HistoricalAvgAmount
+		pct := (input.InvoiceAmount - input.HistoricalAvgAmount) / input.HistoricalAvgAmount
 		if pct > 0.30 {
 			flags.IsAnomalyExpense = true
 		}
@@ -439,6 +481,7 @@ func RunAuditChecks(ctx context.Context, pool *pgxpool.Pool, billID string, curr
 		invoiceDate          *time.Time
 		invoiceStatus        string
 		invoiceAmount        *float64
+		estimatedAmount      *float64
 		paidAmount           *float64
 		paymentStatus        string
 		paymentDate          *time.Time
@@ -452,7 +495,7 @@ func RunAuditChecks(ctx context.Context, pool *pgxpool.Pool, billID string, curr
 	err := pool.QueryRow(ctx, `
 		SELECT id, department_id, utility_type, billing_month, billing_year,
 		       provider, service_number, service_breakdown, invoice_number,
-		       invoice_date, invoice_status, invoice_amount, paid_amount,
+		       invoice_date, invoice_status, invoice_amount, estimated_amount, paid_amount,
 		       payment_status, payment_date, received_date, sent_to_disbursing_date,
 		       budget_code, created_at
 		FROM utility_bills
@@ -460,7 +503,7 @@ func RunAuditChecks(ctx context.Context, pool *pgxpool.Pool, billID string, curr
 	`, billID).Scan(
 		&b.id, &b.departmentID, &b.utilityType, &b.billingMonth, &b.billingYear,
 		&b.provider, &b.serviceNumber, &b.serviceBreakdown, &b.invoiceNumber,
-		&b.invoiceDate, &b.invoiceStatus, &b.invoiceAmount, &b.paidAmount,
+		&b.invoiceDate, &b.invoiceStatus, &b.invoiceAmount, &b.estimatedAmount, &b.paidAmount,
 		&b.paymentStatus, &b.paymentDate, &b.receivedDate, &b.sentToDisbursingDate,
 		&b.budgetCode, &b.createdAt,
 	)
@@ -728,18 +771,22 @@ func RunAuditChecks(ctx context.Context, pool *pgxpool.Pool, billID string, curr
 		}
 	}
 
-	// 8. ค่าใช้จ่ายสูง/ต่ำผิดปกติ (Hybrid: ใช้ Z-score / IQR เมื่อมีย้อนหลัง >= 4 รอบบิล และ fallback > 30% เมื่อข้อมูลน้อย)
+	// 8. ค่าใช้จ่ายสูงผิดปกติ (ฝั่งสูงเท่านั้น: ผสาน Z-score/IQR กับค่าใช้จ่ายโดยประมาณการจาก AI)
 	currentBillAmount := 0.0
 	if b.invoiceAmount != nil && *b.invoiceAmount > 0 {
 		currentBillAmount = *b.invoiceAmount
 	} else if b.paidAmount != nil && *b.paidAmount > 0 {
 		currentBillAmount = *b.paidAmount
 	}
+	estimatedBillAmount := 0.0
+	if b.estimatedAmount != nil && *b.estimatedAmount > 0 {
+		estimatedBillAmount = *b.estimatedAmount
+	}
 
 	if currentBillAmount > 0 && b.billingMonth > 0 && b.billingYear > 0 {
 		if stat, _, statErr := computeStatisticalAnomalyForBill(
 			ctx, pool, b.id, b.departmentID, b.utilityType,
-			b.billingMonth, b.billingYear, b.serviceNumber, currentBillAmount,
+			b.billingMonth, b.billingYear, b.serviceNumber, currentBillAmount, estimatedBillAmount,
 		); statErr == nil && stat.IsAnomaly {
 			isAnomalyExpense = true
 		}

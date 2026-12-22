@@ -35,7 +35,7 @@ export default function IndexPage() {
     <LoadingEffect
       fullScreen
       message="กำลังตรวจสอบสถานะการเข้าสู่ระบบ..."
-      subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+      subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
     />
   );
 }

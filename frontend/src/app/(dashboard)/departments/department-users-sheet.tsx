@@ -38,12 +38,13 @@ import {
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useQueryClient } from "@tanstack/react-query";
+import type { DepartmentDTO } from "@/lib/api/generated/model";
 import {
-  useUpdateUser,
-  useSendPasswordReset,
-} from "@/lib/api/generated/users/users";
-import type { DepartmentDTO, ManageUserDTO } from "@/lib/api/generated/model";
+  extractPersonnelErrorMessage,
+  useSendPersonnelPasswordReset,
+  useUpdatePersonnel,
+  type PersonnelDTO,
+} from "@/lib/api/personnel-hooks";
 import { UserFormSheet } from "./user-form-sheet";
 import { CreateUserSheet } from "./create-user-sheet";
 
@@ -56,19 +57,18 @@ export function DepartmentUsersSheet({
 }: {
   department: DepartmentDTO;
   departments?: DepartmentDTO[];
-  users: ManageUserDTO[];
+  users: PersonnelDTO[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const queryClient = useQueryClient();
-  const updateMutation = useUpdateUser();
-  const sendResetMutation = useSendPasswordReset();
+  const updateMutation = useUpdatePersonnel();
+  const sendResetMutation = useSendPersonnelPasswordReset();
 
-  const [editingUser, setEditingUser] = useState<ManageUserDTO | null>(null);
+  const [editingUser, setEditingUser] = useState<PersonnelDTO | null>(null);
   const [creatingUser, setCreatingUser] = useState(false);
   const [sendingEmailFor, setSendingEmailFor] = useState<string | null>(null);
 
-  const toggleBan = async (u: ManageUserDTO) => {
+  const toggleBan = async (u: PersonnelDTO) => {
     const actionText = u.banned ? "ปลดระงับ" : "ระงับ";
     if (!confirm(`คุณต้องการ ${actionText} บัญชี ${u.name} หรือไม่?`)) return;
 
@@ -77,30 +77,23 @@ export function DepartmentUsersSheet({
         id: u.id,
         data: { banned: !u.banned },
       });
-      await queryClient.invalidateQueries({
-        queryKey: ["/api/users"],
-      });
       toast.success(`${actionText}บัญชีผู้ใช้เรียบร้อยแล้ว`);
     } catch (err: unknown) {
-      const errorMsg =
-        err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการปรับสถานะ";
-      toast.error(errorMsg);
+      toast.error(extractPersonnelErrorMessage(err));
     }
   };
 
-  const handleSendResetEmail = async (u: ManageUserDTO) => {
+  const handleSendResetEmail = async (u: PersonnelDTO) => {
     setSendingEmailFor(u.id);
     try {
-      const res = await sendResetMutation.mutateAsync({ id: u.id });
-      if (res?.status === 200 && res.data?.message) {
-        toast.success(res.data.message);
+      const res = await sendResetMutation.mutateAsync(u.id);
+      if (res?.message) {
+        toast.success(res.message);
       } else {
         toast.success(`ระบบได้ส่งลิงก์สำหรับตั้งรหัสผ่านไปยัง ${u.email} เรียบร้อยแล้ว`);
       }
     } catch (err: unknown) {
-      const errorMsg =
-        err instanceof Error ? err.message : "ไม่สามารถส่งอีเมลได้ กรุณาลองใหม่อีกครั้ง";
-      toast.error(errorMsg);
+      toast.error(extractPersonnelErrorMessage(err));
     } finally {
       setSendingEmailFor(null);
     }
@@ -156,6 +149,11 @@ export function DepartmentUsersSheet({
                         </Avatar>
                         <div className="flex flex-col">
                           <span className="font-medium text-sm text-foreground">{u.name}</span>
+                          {u.position && (
+                            <span className="text-xs text-primary/80">
+                              {u.position}
+                            </span>
+                          )}
                           <span className="text-xs text-muted-foreground">
                             {u.email}
                           </span>

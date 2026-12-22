@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Table,
   TableBody,
@@ -60,8 +60,8 @@ import { useToggleDepartmentStatus } from "@/lib/api/generated/departments/depar
 import type {
   DepartmentDTO,
   DepartmentServiceDTO,
-  ManageUserDTO,
 } from "@/lib/api/generated/model";
+import type { PersonnelDTO } from "@/lib/api/personnel-hooks";
 
 export function DepartmentsTable({
   initialData = [],
@@ -70,7 +70,7 @@ export function DepartmentsTable({
   userRole = "admin",
 }: {
   initialData: DepartmentDTO[];
-  users: ManageUserDTO[];
+  users: PersonnelDTO[];
   services?: DepartmentServiceDTO[];
   userRole?: string;
 }) {
@@ -86,15 +86,37 @@ export function DepartmentsTable({
     useState<DepartmentDTO | null>(null);
   const [deptToToggle, setDeptToToggle] = useState<DepartmentDTO | null>(null);
 
+  const deptById = useMemo(
+    () => new Map(initialData.map((d) => [d.id, d])),
+    [initialData],
+  );
+
+  const getDepositUnitInfo = (dept: DepartmentDTO) => {
+    const raw = dept.depositUnit?.trim();
+    if (!raw) return { label: "", fullName: "" };
+    const target = deptById.get(raw);
+    if (target) {
+      const short = target.shortName?.trim();
+      return {
+        label: short || target.fullName,
+        fullName: target.fullName,
+      };
+    }
+    return { label: raw, fullName: raw };
+  };
+
   const filteredData = initialData.filter((dept) => {
     const term = searchTerm.toLowerCase().trim();
+    const depositInfo = getDepositUnitInfo(dept);
     const matchesSearch =
       term === "" ||
       (dept.fullName && dept.fullName.toLowerCase().includes(term)) ||
       (dept.shortName && dept.shortName.toLowerCase().includes(term)) ||
       (dept.costCenterCode &&
         dept.costCenterCode.toLowerCase().includes(term)) ||
-      (dept.province && dept.province.toLowerCase().includes(term));
+      (dept.province && dept.province.toLowerCase().includes(term)) ||
+      (depositInfo.label && depositInfo.label.toLowerCase().includes(term)) ||
+      (depositInfo.fullName && depositInfo.fullName.toLowerCase().includes(term));
 
     const matchesType = typeFilter === "all" || dept.type === typeFilter;
     const matchesStatus =
@@ -108,6 +130,8 @@ export function DepartmentsTable({
     comparators: {
       costCenterCode: (a, b) => (a.costCenterCode || "").localeCompare(b.costCenterCode || "", "th", { numeric: true }),
       fullName: (a, b) => (a.fullName || "").localeCompare(b.fullName || "", "th"),
+      depositUnit: (a, b) =>
+        getDepositUnitInfo(a).label.localeCompare(getDepositUnitInfo(b).label, "th"),
       type: (a, b) => (a.type || "").localeCompare(b.type || "", "th"),
       province: (a, b) => (a.province || "").localeCompare(b.province || "", "th"),
       phone: (a, b) => (a.phone || "").localeCompare(b.phone || "", "th", { numeric: true }),
@@ -125,6 +149,11 @@ export function DepartmentsTable({
         { header: "รหัสศูนย์ต้นทุน", transform: (d) => d.costCenterCode || "-", width: 18 },
         { header: "ชื่อหน่วยงาน", key: "fullName", width: 35 },
         { header: "ชื่อย่อ", transform: (d) => d.shortName || "-", width: 18 },
+        {
+          header: "ฝากเบิกกับหน่วยงาน",
+          transform: (d) => getDepositUnitInfo(d).label || "-",
+          width: 22,
+        },
         {
           header: "ระดับหน่วยงาน",
           transform: (d) =>
@@ -288,6 +317,15 @@ export function DepartmentsTable({
                 ชื่อหน่วยงาน
               </SortableHeader>
               <SortableHeader
+                className="w-[155px]"
+                sortKey="depositUnit"
+                currentSortKey={sortKey}
+                currentSortOrder={sortOrder}
+                onSort={handleSort}
+              >
+                ฝากเบิกกับหน่วยงาน
+              </SortableHeader>
+              <SortableHeader
                 className="w-[180px]"
                 sortKey="type"
                 currentSortKey={sortKey}
@@ -330,7 +368,7 @@ export function DepartmentsTable({
             {sortedData.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={7}
+                  colSpan={8}
                   className="h-36 text-center text-muted-foreground text-sm"
                 >
                   <div className="flex flex-col items-center justify-center gap-2">
@@ -360,6 +398,23 @@ export function DepartmentsTable({
                         </span>
                       )}
                     </div>
+                  </TableCell>
+                  <TableCell>
+                    {(() => {
+                      const info = getDepositUnitInfo(dept);
+                      if (!info.label) {
+                        return <span className="text-xs text-muted-foreground">-</span>;
+                      }
+                      return (
+                        <Badge
+                          variant="secondary"
+                          title={info.fullName || info.label}
+                          className="text-xs font-medium max-w-[145px] truncate inline-block"
+                        >
+                          {info.label}
+                        </Badge>
+                      );
+                    })()}
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" className="text-xs font-normal">

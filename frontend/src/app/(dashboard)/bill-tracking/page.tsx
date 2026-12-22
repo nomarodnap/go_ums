@@ -30,7 +30,7 @@ export default function BillTrackingPage() {
       <LoadingEffect
         fullScreen
         message="กำลังโหลดข้อมูลติดตามความคืบหน้า..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }

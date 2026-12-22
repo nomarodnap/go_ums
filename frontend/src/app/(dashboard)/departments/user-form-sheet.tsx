@@ -22,9 +22,12 @@ import {
 } from "@/components/ui/select";
 import { DepartmentCombobox } from "@/components/ui/department-combobox";
 import { toast } from "sonner";
-import { useQueryClient } from "@tanstack/react-query";
-import { useUpdateUser } from "@/lib/api/generated/users/users";
-import type { DepartmentDTO, ManageUserDTO } from "@/lib/api/generated/model";
+import type { DepartmentDTO } from "@/lib/api/generated/model";
+import {
+  extractPersonnelErrorMessage,
+  useUpdatePersonnel,
+  type PersonnelDTO,
+} from "@/lib/api/personnel-hooks";
 import { Loader2 } from "lucide-react";
 
 export function UserFormSheet({
@@ -34,17 +37,18 @@ export function UserFormSheet({
   open,
   onOpenChange,
 }: {
-  user: ManageUserDTO;
-  department: DepartmentDTO;
+  user: PersonnelDTO;
+  department?: DepartmentDTO | null;
   departments?: DepartmentDTO[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const queryClient = useQueryClient();
-  const updateMutation = useUpdateUser();
+  const updateMutation = useUpdatePersonnel();
 
+  const [name, setName] = useState(user.name || "");
+  const [position, setPosition] = useState(user.position || "");
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>(
-    user.departmentId || department.id,
+    user.departmentId || department?.id || "",
   );
   const { data: rolesRes } = useListRoles();
   const availableRoles = useMemo(() => {
@@ -56,28 +60,40 @@ export function UserFormSheet({
       { id: "admin", name: "ผู้ดูแลระบบ" },
       { id: "central_staff", name: "เจ้าหน้าที่ส่วนกลาง" },
       { id: "regional_staff", name: "เจ้าหน้าที่ภูมิภาค" },
+      { id: "strategy_finance", name: "กองยุทธศาสตร์ฯ / การคลัง" },
       { id: "auditor", name: "ผู้ตรวจสอบภายใน (กตน.)" },
     ];
   }, [rolesRes]);
   const [role, setRole] = useState(user.role || "user");
   const [phone, setPhone] = useState(user.phone || "");
   const [email, setEmail] = useState(user.email || "");
+  const [errorName, setErrorName] = useState("");
   const [errorEmail, setErrorEmail] = useState("");
 
   const isPendingVerification = !user.hasPassword && !user.banned;
 
   useEffect(() => {
     if (open) {
-      setSelectedDepartmentId(user.departmentId || department.id);
+      setName(user.name || "");
+      setPosition(user.position || "");
+      setSelectedDepartmentId(user.departmentId || department?.id || "");
       setRole(user.role || "user");
       setPhone(user.phone || "");
       setEmail(user.email || "");
+      setErrorName("");
       setErrorEmail("");
     }
   }, [open, user, department]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setErrorName("กรุณาระบุชื่อ-นามสกุล");
+      return;
+    }
+    setErrorName("");
 
     if (isPendingVerification) {
       const trimmedEmail = email.trim();
@@ -95,23 +111,19 @@ export function UserFormSheet({
       await updateMutation.mutateAsync({
         id: user.id,
         data: {
+          name: trimmedName,
+          position: position.trim(),
           email: isPendingVerification ? email.trim() : undefined,
           role,
           departmentId: selectedDepartmentId,
-          phone: phone.trim() || undefined,
+          phone: phone.trim(),
         },
       });
 
-      await queryClient.invalidateQueries({
-        queryKey: ["/api/users"],
-      });
-
-      toast.success("อัปเดตข้อมูลผู้ใช้งานสำเร็จ");
+      toast.success("อัปเดตข้อมูลบุคลากรสำเร็จ");
       onOpenChange(false);
     } catch (err: unknown) {
-      const errorMsg =
-        err instanceof Error ? err.message : "เกิดข้อผิดพลาดในการอัปเดตข้อมูล";
-      toast.error(errorMsg);
+      toast.error(extractPersonnelErrorMessage(err));
     }
   };
 
@@ -119,13 +131,44 @@ export function UserFormSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto w-full sm:max-w-xl md:max-w-2xl">
         <SheetHeader>
-          <SheetTitle className="text-foreground">แก้ไขข้อมูลผู้ใช้</SheetTitle>
+          <SheetTitle className="text-foreground">แก้ไขข้อมูลบุคลากร</SheetTitle>
           <SheetDescription>
             แก้ไขข้อมูลสำหรับ {user.name} ({user.email})
           </SheetDescription>
         </SheetHeader>
 
         <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="edit-user-name" className="text-foreground">
+              ชื่อ-นามสกุล <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              id="edit-user-name"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (e.target.value.trim()) setErrorName("");
+              }}
+              placeholder="เช่น นายประมง รักษ์น้ำ"
+              className={errorName ? "border-rose-500 ring-2 ring-rose-500/20" : ""}
+            />
+            {errorName && (
+              <span className="text-xs text-destructive">{errorName}</span>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="edit-user-position" className="text-foreground">
+              ตำแหน่ง
+            </Label>
+            <Input
+              id="edit-user-position"
+              value={position}
+              onChange={(e) => setPosition(e.target.value)}
+              placeholder="เช่น นักวิชาการประมงชำนาญการ, เจ้าพนักงานธุรการ"
+            />
+          </div>
+
           <div className="flex flex-col gap-2">
             <Label className="text-foreground">
               สังกัดหน่วยงาน <span className="text-destructive">*</span>
@@ -141,7 +184,7 @@ export function UserFormSheet({
 
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <Label htmlFor="email" className="text-foreground">
+              <Label htmlFor="edit-user-email" className="text-foreground">
                 อีเมล {isPendingVerification && <span className="text-destructive">*</span>}
               </Label>
               {isPendingVerification ? (
@@ -161,14 +204,18 @@ export function UserFormSheet({
               ) : null}
             </div>
             <Input
-              id="email"
+              id="edit-user-email"
               type="email"
               inputMode="email"
               value={email}
               disabled={!isPendingVerification}
               onChange={(e) => {
                 setEmail(e.target.value);
-                if (errorEmail && (!e.target.value.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.target.value.trim()))) {
+                if (
+                  errorEmail &&
+                  (!e.target.value.trim() ||
+                    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.target.value.trim()))
+                ) {
                   setErrorEmail("");
                 }
               }}
@@ -207,11 +254,11 @@ export function UserFormSheet({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="role" className="text-foreground">
+            <Label htmlFor="edit-user-role" className="text-foreground">
               สิทธิ์การใช้งาน (Role)
             </Label>
             <Select value={role} onValueChange={(val) => val && setRole(val)}>
-              <SelectTrigger id="role">
+              <SelectTrigger id="edit-user-role">
                 <SelectValue placeholder="เลือกสิทธิ์">
                   {availableRoles.find((r) => r.id === role)?.name || role}
                 </SelectValue>
@@ -227,11 +274,11 @@ export function UserFormSheet({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="phone" className="text-foreground">
+            <Label htmlFor="edit-user-phone" className="text-foreground">
               เบอร์โทรศัพท์
             </Label>
             <Input
-              id="phone"
+              id="edit-user-phone"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="02-XXX-XXXX หรือ 08X-XXX-XXXX"
@@ -255,7 +302,7 @@ export function UserFormSheet({
               {updateMutation.isPending && (
                 <Loader2 className="size-4 animate-spin" />
               )}
-              {updateMutation.isPending ? "กำลังบันทึก..." : "บันทึกข้อมูล"}
+              {updateMutation.isPending ? "กำลังบันทึก..." : "บันทึกการเปลี่ยนแปลง"}
             </Button>
           </div>
         </form>

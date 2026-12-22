@@ -144,6 +144,11 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
         description: "จัดการข้อมูล 292 หน่วยงานและบัญชีผู้ใช้งาน",
       },
       {
+        id: "/personnel",
+        title: "จัดการบุคลากร",
+        description: "ดูรายชื่อ ค้นหา กรอง และจัดการบัญชีบุคลากรทั้งกรมประมง",
+      },
+      {
         id: "/line-chat",
         title: "สนทนา LINE OA",
         description: "ดูประวัติการสนทนา LINE OA และสลับโหมดตอบด้วยคนหรือ AI",
@@ -157,6 +162,16 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
         id: "/audits",
         title: "ตรวจสอบความผิดปกติ",
         description: "ตรวจจับและจัดการรายการบิลที่ผิดปกติ",
+      },
+      {
+        id: "/budgets",
+        title: "การจัดสรรงบประมาณ",
+        description: "ดูข้อมูลการจัดสรรงบประมาณ โอนเปลี่ยนแปลง และยอดสะสมรายหน่วยงาน",
+      },
+      {
+        id: "/budget-transfers",
+        title: "โอนงบให้หน่วยลูก",
+        description: "โอนแบ่งงบประมาณและดึงงบคืนระหว่างหน่วยงานแม่กับหน่วยงานลูก (หน่วยฝากเบิก)",
       },
     ],
   },
@@ -173,7 +188,11 @@ export const ALL_PERMISSION_IDS: string[] = PERMISSION_GROUPS.flatMap((group) =>
  * Checks if a user has access to a specific page route.
  */
 export function hasPageAccess(
-  user: { role?: string; permissions?: string[] | null } | null | undefined,
+  user: {
+    role?: string;
+    permissions?: string[] | null;
+    hasChildDepartments?: boolean;
+  } | null | undefined,
   path: string,
 ): boolean {
   if (!user) return false;
@@ -181,6 +200,15 @@ export function hasPageAccess(
   // Admin or wildcard has full access to everything
   if (user.role === "admin") return true;
   if (user.permissions?.includes("*")) return true;
+
+  // Dedicated rule for /budget-transfers: central finance roles always allowed;
+  // other roles strictly require having at least one active child department.
+  if (path === "/budget-transfers" || path.startsWith("/budget-transfers/")) {
+    if (["strategy_finance", "central_staff"].includes(user.role || "")) {
+      return true;
+    }
+    return Boolean(user.hasChildDepartments);
+  }
 
   const userPerms = user.permissions || [];
   if (userPerms.length === 0) return false;
@@ -220,6 +248,22 @@ export function hasPageAccess(
     ["admin", "central_staff", "regional_staff", "auditor", "strategy_finance"].includes(
       user.role || "",
     )
+  ) {
+    return true;
+  }
+
+  // Fallback for /budgets: central staff, strategy finance, and auditors
+  if (
+    path === "/budgets" &&
+    ["admin", "central_staff", "auditor", "strategy_finance"].includes(user.role || "")
+  ) {
+    return true;
+  }
+
+  // Fallback for /personnel: admin, central staff, strategy finance, and auditors
+  if (
+    path === "/personnel" &&
+    ["admin", "central_staff", "strategy_finance", "auditor"].includes(user.role || "")
   ) {
     return true;
   }

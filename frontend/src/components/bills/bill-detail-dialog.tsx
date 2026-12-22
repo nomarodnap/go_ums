@@ -19,6 +19,7 @@ import {
   Phone,
   Wifi,
   Loader2,
+  Wallet,
 } from "lucide-react";
 import {
   Dialog,
@@ -32,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { getBillLogs } from "@/server/actions/bills";
 import type { BillDTO } from "@/lib/api/generated/model";
+import { getDisplayDisbursements } from "./bill-disbursement-utils";
 
 export function getUtilityIcon(type?: string) {
   switch (type) {
@@ -611,99 +613,156 @@ export function BillDetailDialog({
                       </Badge>
                     </div>
 
-                    {bill.paymentStatus === "PAID" && (
-                      <>
-                        <div className="grid gap-1">
-                          <p className="text-muted-foreground text-sm font-medium">
-                            วันที่เอกสาร
-                          </p>
-                          <p className="bg-muted/50 p-2 rounded-md">
-                            {bill.paymentDate
-                              ? format(
-                                  new Date(bill.paymentDate),
-                                  "dd/MM/yyyy",
-                                )
-                              : "-"}
-                          </p>
-                        </div>
-                        <div className="grid gap-1">
-                          <p className="text-muted-foreground text-sm font-medium">
-                            รหัสงบประมาณ
-                          </p>
-                          <p className="bg-muted/50 p-2 rounded-md">
-                            {bill.budgetCode || "-"}
-                          </p>
-                        </div>
-                        <div className="grid gap-1">
-                          <p className="text-muted-foreground text-sm font-medium">
-                            เลขเอกสาร
-                          </p>
-                          <p className="bg-muted/50 p-2 rounded-md">
-                            {bill.paymentDocNumber || "-"}
-                          </p>
-                        </div>
-                        <div className="grid gap-1">
-                          <p className="text-muted-foreground text-sm font-medium">
-                            ประเภทเอกสาร
-                          </p>
-                          <p className="bg-muted/50 p-2 rounded-md">
-                            {bill.docType || "-"}
-                          </p>
-                        </div>
-                        <div className="grid gap-1">
-                          <p className="text-muted-foreground text-sm font-medium">
-                            รหัสแยกประเภท
-                          </p>
-                          <p className="bg-muted/50 p-2 rounded-md">
-                            {bill.accountCode || "-"}
-                          </p>
-                        </div>
-                        <div className="grid gap-1">
-                          <p className="text-muted-foreground text-sm font-medium">
-                            จำนวนเงินที่เบิกจ่าย (บาท)
-                          </p>
-                          <p className="bg-muted/50 p-2 rounded-md text-green-600 font-semibold text-lg">
-                            {bill.paidAmount
-                              ? Number(bill.paidAmount).toLocaleString(
-                                  "th-TH",
-                                  {
-                                    minimumFractionDigits: 2,
-                                    maximumFractionDigits: 2,
-                                  },
-                                )
-                              : "-"}
-                          </p>
-                        </div>
-
-                        <div className="grid gap-1 md:col-span-2">
-                          <p className="text-muted-foreground text-sm font-medium">
-                            รายงานจ่ายตรง / รายงาน KTB
-                          </p>
-                          {bill.attachmentDirectPayment ||
-                          bill.attachmentKtbReport ? (
-                            <a
-                              href={
-                                bill.attachmentDirectPayment ||
-                                bill.attachmentKtbReport ||
-                                undefined
-                              }
-                              target="_blank"
-                              rel="noreferrer"
-                              className="flex items-center gap-2 p-2 border rounded-md hover:bg-muted/50 w-fit text-orange-600"
-                            >
-                              <FileText className="h-4 w-4" />
-                              <span className="text-sm font-medium">
-                                ดูไฟล์เอกสาร
+                    {bill.paymentStatus === "PAID" && (() => {
+                      const displayDisbursements = getDisplayDisbursements(bill);
+                      const totalPaid = displayDisbursements.reduce(
+                        (sum, item) => sum + (Number(item.paidAmount) || 0),
+                        0,
+                      );
+                      return (
+                        <div className="md:col-span-2 space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3.5 py-2.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-medium text-muted-foreground mr-1">
+                                ประเภทการเบิกจ่าย ({displayDisbursements.length} ประเภท):
                               </span>
-                            </a>
-                          ) : (
-                            <p className="bg-muted/50 p-2 rounded-md text-muted-foreground">
-                              -
-                            </p>
-                          )}
+                              {displayDisbursements.map((d, i) => (
+                                <Badge
+                                  key={`${d.fundSource}-${i}`}
+                                  variant="secondary"
+                                  className="text-xs font-medium gap-1"
+                                >
+                                  <Wallet className="h-3 w-3" />
+                                  {d.fundSource}
+                                </Badge>
+                              ))}
+                            </div>
+                            <div className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                              รวมเบิกจ่าย: ฿
+                              {totalPaid.toLocaleString("th-TH", {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="space-y-3">
+                            {displayDisbursements.map((d, idx) => {
+                              const attachUrl =
+                                d.attachmentDirectPayment || d.attachmentKtbReport;
+                              return (
+                                <div
+                                  key={d.id || `${d.fundSource}-${idx}`}
+                                  className="rounded-xl border bg-background/80 p-3.5 space-y-3"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+                                    <Badge
+                                      variant="default"
+                                      className="text-xs font-semibold gap-1"
+                                    >
+                                      <Wallet className="h-3 w-3" />
+                                      <span>
+                                        {idx + 1}. {d.fundSource}
+                                      </span>
+                                    </Badge>
+                                    <span className="text-base font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                      ฿
+                                      {(Number(d.paidAmount) || 0).toLocaleString(
+                                        "th-TH",
+                                        {
+                                          minimumFractionDigits: 2,
+                                          maximumFractionDigits: 2,
+                                        },
+                                      )}
+                                    </span>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                                    <div className="grid gap-1">
+                                      <p className="text-muted-foreground text-xs font-medium">
+                                        วันที่เอกสาร
+                                      </p>
+                                      <p className="bg-muted/50 p-2 rounded-md">
+                                        {d.paymentDate
+                                          ? format(
+                                              new Date(d.paymentDate),
+                                              "dd/MM/yyyy",
+                                            )
+                                          : "-"}
+                                      </p>
+                                    </div>
+                                    <div className="grid gap-1">
+                                      <p className="text-muted-foreground text-xs font-medium">
+                                        รหัสศูนย์ต้นทุน
+                                      </p>
+                                      <p className="bg-muted/50 p-2 rounded-md font-mono">
+                                        {d.costCenterCode ||
+                                          bill.departmentCostCenter ||
+                                          "-"}
+                                      </p>
+                                    </div>
+                                    <div className="grid gap-1">
+                                      <p className="text-muted-foreground text-xs font-medium">
+                                        รหัสงบประมาณ
+                                      </p>
+                                      <p className="bg-muted/50 p-2 rounded-md font-mono">
+                                        {d.budgetCode || "-"}
+                                      </p>
+                                    </div>
+                                    <div className="grid gap-1">
+                                      <p className="text-muted-foreground text-xs font-medium">
+                                        เลขเอกสาร
+                                      </p>
+                                      <p className="bg-muted/50 p-2 rounded-md">
+                                        {d.paymentDocNumber || "-"}
+                                      </p>
+                                    </div>
+                                    <div className="grid gap-1">
+                                      <p className="text-muted-foreground text-xs font-medium">
+                                        ประเภทเอกสาร
+                                      </p>
+                                      <p className="bg-muted/50 p-2 rounded-md">
+                                        {d.docType || "-"}
+                                      </p>
+                                    </div>
+                                    <div className="grid gap-1">
+                                      <p className="text-muted-foreground text-xs font-medium">
+                                        รหัสแยกประเภท
+                                      </p>
+                                      <p className="bg-muted/50 p-2 rounded-md font-mono">
+                                        {d.accountCode || bill.accountCode || "-"}
+                                      </p>
+                                    </div>
+                                    <div className="grid gap-1 md:col-span-2">
+                                      <p className="text-muted-foreground text-xs font-medium">
+                                        รายงานจ่ายตรง / รายงาน KTB ({d.fundSource})
+                                      </p>
+                                      {attachUrl ? (
+                                        <a
+                                          href={attachUrl}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="flex items-center gap-2 p-2 border rounded-md hover:bg-muted/50 w-fit text-orange-600"
+                                        >
+                                          <FileText className="h-4 w-4" />
+                                          <span className="text-sm font-medium">
+                                            ดูไฟล์เอกสาร
+                                          </span>
+                                        </a>
+                                      ) : (
+                                        <p className="bg-muted/50 p-2 rounded-md text-muted-foreground">
+                                          -
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </>
-                    )}
+                      );
+                    })()}
                   </div>
                 </div>
 

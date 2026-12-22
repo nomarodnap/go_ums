@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -18,18 +19,21 @@ import (
 )
 
 type ManageUserDTO struct {
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	Email          string    `json:"email"`
-	EmailVerified  bool      `json:"emailVerified"`
-	Role           string    `json:"role"`
-	RoleName       *string   `json:"roleName,omitempty"`
-	Banned         bool      `json:"banned"`
-	DepartmentID   *string   `json:"departmentId,omitempty"`
-	DepartmentName *string   `json:"departmentName,omitempty"`
-	Phone          *string   `json:"phone,omitempty"`
-	HasPassword    bool      `json:"hasPassword"`
-	CreatedAt      time.Time `json:"createdAt"`
+	ID                  string    `json:"id"`
+	Name                string    `json:"name"`
+	Email               string    `json:"email"`
+	EmailVerified       bool      `json:"emailVerified"`
+	Image               *string   `json:"image,omitempty"`
+	Role                string    `json:"role"`
+	RoleName            *string   `json:"roleName,omitempty"`
+	Banned              bool      `json:"banned"`
+	DepartmentID        *string   `json:"departmentId,omitempty"`
+	DepartmentName      *string   `json:"departmentName,omitempty"`
+	DepartmentShortName *string   `json:"departmentShortName,omitempty"`
+	Position            *string   `json:"position,omitempty"`
+	Phone               *string   `json:"phone,omitempty"`
+	HasPassword         bool      `json:"hasPassword"`
+	CreatedAt           time.Time `json:"createdAt"`
 }
 
 type ListUsersOutput struct {
@@ -42,6 +46,7 @@ type CreateUserInput struct {
 		Email        string  `json:"email"`
 		Role         string  `json:"role"`
 		DepartmentID string  `json:"departmentId"`
+		Position     *string `json:"position,omitempty"`
 		Phone        *string `json:"phone,omitempty"`
 		Password     *string `json:"password,omitempty"`
 	}
@@ -50,9 +55,11 @@ type CreateUserInput struct {
 type UpdateUserInput struct {
 	ID   string `path:"id" doc:"User ID"`
 	Body struct {
+		Name         *string `json:"name,omitempty" doc:"Full name"`
 		Email        *string `json:"email,omitempty" format:"email" doc:"User Email (editable if user has not set password)"`
 		Role         *string `json:"role,omitempty"`
 		DepartmentID *string `json:"departmentId,omitempty"`
+		Position     *string `json:"position,omitempty"`
 		Phone        *string `json:"phone,omitempty"`
 		Banned       *bool   `json:"banned,omitempty"`
 	}
@@ -62,18 +69,48 @@ type SingleUserOutput struct {
 	Body ManageUserDTO `json:"body"`
 }
 
+// NormalizeOptionalText trims whitespace and converts blank values to nil.
+func NormalizeOptionalText(v *string) *string {
+	if v == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*v)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}
+
+// ValidateUserUpdateGuard enforces non-empty name updates and prevents self-banning.
+func ValidateUserUpdateGuard(callerUserID, targetUserID string, name *string, banned *bool) error {
+	if name != nil && strings.TrimSpace(*name) == "" {
+		return errors.New("กรุณาระบุชื่อ-นามสกุล")
+	}
+	if banned != nil && *banned && strings.TrimSpace(callerUserID) != "" && strings.TrimSpace(callerUserID) == strings.TrimSpace(targetUserID) {
+		return errors.New("ไม่สามารถระงับบัญชีผู้ใช้งานของตนเองได้")
+	}
+	return nil
+}
+
 func RegisterUserRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, emailService *email.EmailService, taskDistributor ...worker.TaskDistributor) {
 	var distributor worker.TaskDistributor
 	if len(taskDistributor) > 0 {
 		distributor = taskDistributor[0]
 	}
 
-	// List Users (Admin / Staff)
+	if pool != nil {
+		_, _ = pool.Exec(context.Background(), `
+			ALTER TABLE "user" ADD COLUMN IF NOT EXISTS position TEXT;
+			CREATE OR REPLACE VIEW users AS SELECT * FROM "user";
+		`)
+	}
+
+	// List Users (Admin / Staff / Finance / Auditor)
 	huma.Register(api, huma.Operation{
 		OperationID: "listUsers",
 		Method:      http.MethodGet,
 		Path:        "/api/users",
-		Summary:     "List all users with department and status",
+		Summary:     "List all users with department, position, and status",
 		Tags:        []string{"Users"},
 		Security: []map[string][]string{
 			{"bearerAuth": {}},
@@ -81,13 +118,17 @@ func RegisterUserRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, em
 	}, func(ctx context.Context, input *struct {
 		DepartmentID string `query:"departmentId" doc:"Optional department ID filter"`
 	}) (*ListUsersOutput, error) {
-		if _, err := auth.RequireRoles(ctx, "admin", "central_staff", "regional_staff"); err != nil {
+		if _, err := auth.RequireRoles(ctx, "admin", "central_staff", "regional_staff", "strategy_finance", "auditor"); err != nil {
 			return nil, huma.Error403Forbidden(err.Error())
 		}
 
+		if pool == nil {
+			return &ListUsersOutput{Body: []ManageUserDTO{}}, nil
+		}
+
 		query := `
-			SELECT u.id, u.name, u.email, u.email_verified, u.role, r.name AS role_name, COALESCE(u.banned, FALSE),
-			       u.department_id, d.full_name, u.phone, (a.password IS NOT NULL), u.created_at
+			SELECT u.id, u.name, u.email, u.email_verified, u.image, u.role, r.name AS role_name, COALESCE(u.banned, FALSE),
+			       u.department_id, d.full_name, d.short_name, u.position, u.phone, (a.password IS NOT NULL), u.created_at
 			FROM "user" u
 			LEFT JOIN "departments" d ON d.id = u.department_id
 			LEFT JOIN "account" a ON a.user_id = u.id AND a.provider_id = 'credential'
@@ -107,12 +148,12 @@ func RegisterUserRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, em
 		}
 		defer rows.Close()
 
-		var results []ManageUserDTO
+		results := make([]ManageUserDTO, 0)
 		for rows.Next() {
 			var u ManageUserDTO
 			if err := rows.Scan(
-				&u.ID, &u.Name, &u.Email, &u.EmailVerified, &u.Role, &u.RoleName, &u.Banned,
-				&u.DepartmentID, &u.DepartmentName, &u.Phone, &u.HasPassword, &u.CreatedAt,
+				&u.ID, &u.Name, &u.Email, &u.EmailVerified, &u.Image, &u.Role, &u.RoleName, &u.Banned,
+				&u.DepartmentID, &u.DepartmentName, &u.DepartmentShortName, &u.Position, &u.Phone, &u.HasPassword, &u.CreatedAt,
 			); err == nil {
 				results = append(results, u)
 			}
@@ -136,23 +177,42 @@ func RegisterUserRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, em
 			return nil, huma.Error403Forbidden(err.Error())
 		}
 
+		trimmedName := strings.TrimSpace(input.Body.Name)
+		trimmedEmail := strings.TrimSpace(strings.ToLower(input.Body.Email))
+		trimmedDeptID := strings.TrimSpace(input.Body.DepartmentID)
+		if trimmedName == "" {
+			return nil, huma.Error400BadRequest("กรุณาระบุชื่อ-นามสกุล")
+		}
+		if trimmedEmail == "" {
+			return nil, huma.Error400BadRequest("กรุณาระบุอีเมล")
+		}
+		if trimmedDeptID == "" {
+			return nil, huma.Error400BadRequest("กรุณาเลือกสังกัดหน่วยงาน")
+		}
+		if pool == nil {
+			return nil, huma.Error503ServiceUnavailable("ฐานข้อมูลไม่พร้อมใช้งาน")
+		}
+
 		userID := uuid.New().String()
-		role := input.Body.Role
+		role := strings.TrimSpace(input.Body.Role)
 		if role == "" {
 			role = "user"
 		}
+		position := NormalizeOptionalText(input.Body.Position)
+		phone := NormalizeOptionalText(input.Body.Phone)
 
-		var deptName *string
-		_ = pool.QueryRow(ctx, "SELECT full_name FROM departments WHERE id = $1", input.Body.DepartmentID).Scan(&deptName)
+		var deptName, deptShortName, roleName *string
+		_ = pool.QueryRow(ctx, "SELECT full_name, short_name FROM departments WHERE id = $1", trimmedDeptID).Scan(&deptName, &deptShortName)
+		_ = pool.QueryRow(ctx, `SELECT name FROM "roles" WHERE id = $1`, role).Scan(&roleName)
 
 		now := time.Now()
 		_, err := pool.Exec(ctx, `
-			INSERT INTO "user" (id, name, email, email_verified, role, banned, department_id, phone, created_at, updated_at)
-			VALUES ($1, $2, $3, FALSE, $4, FALSE, $5, $6, $7, $7)
-		`, userID, input.Body.Name, input.Body.Email, role, input.Body.DepartmentID, input.Body.Phone, now)
+			INSERT INTO "user" (id, name, email, email_verified, role, banned, department_id, position, phone, created_at, updated_at)
+			VALUES ($1, $2, $3, FALSE, $4, FALSE, $5, $6, $7, $8, $8)
+		`, userID, trimmedName, trimmedEmail, role, trimmedDeptID, position, phone, now)
 
 		if err != nil {
-			return nil, huma.Error400BadRequest("failed to create user: email might already exist")
+			return nil, huma.Error400BadRequest("ไม่สามารถเพิ่มบุคลากรได้ อีเมลนี้อาจมีอยู่ในระบบแล้ว")
 		}
 
 		hasPassword := false
@@ -174,30 +234,33 @@ func RegisterUserRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, em
 			_, _ = pool.Exec(ctx, `
 				INSERT INTO verification (id, identifier, value, expires_at, created_at, updated_at)
 				VALUES ($1, $2, $3, $4, NOW(), NOW())
-			`, verID, input.Body.Email, token, expiresAt)
+			`, verID, trimmedEmail, token, expiresAt)
 
 			resetURL := fmt.Sprintf("%s/set-password?token=%s", cfg.AppURL, token)
 			if distributor != nil {
-				_ = distributor.DistributeTaskSendEmail(ctx, input.Body.Email, input.Body.Name, resetURL)
-			} else {
+				_ = distributor.DistributeTaskSendEmail(ctx, trimmedEmail, trimmedName, resetURL)
+			} else if emailService != nil {
 				go func() {
-					_ = emailService.SendResetPasswordEmail(input.Body.Email, input.Body.Name, resetURL)
+					_ = emailService.SendResetPasswordEmail(trimmedEmail, trimmedName, resetURL)
 				}()
 			}
 		}
 
 		u := ManageUserDTO{
-			ID:             userID,
-			Name:           input.Body.Name,
-			Email:          input.Body.Email,
-			EmailVerified:  false,
-			Role:           role,
-			Banned:         false,
-			DepartmentID:   &input.Body.DepartmentID,
-			DepartmentName: deptName,
-			Phone:          input.Body.Phone,
-			HasPassword:    hasPassword,
-			CreatedAt:      now,
+			ID:                  userID,
+			Name:                trimmedName,
+			Email:               trimmedEmail,
+			EmailVerified:       false,
+			Role:                role,
+			RoleName:            roleName,
+			Banned:              false,
+			DepartmentID:        &trimmedDeptID,
+			DepartmentName:      deptName,
+			DepartmentShortName: deptShortName,
+			Position:            position,
+			Phone:               phone,
+			HasPassword:         hasPassword,
+			CreatedAt:           now,
 		}
 
 		return &SingleUserOutput{Body: u}, nil
@@ -208,14 +271,22 @@ func RegisterUserRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, em
 		OperationID: "updateUser",
 		Method:      http.MethodPut,
 		Path:        "/api/users/{id}",
-		Summary:     "Update user details, role, department, or ban status",
+		Summary:     "Update user details, position, role, department, or ban status",
 		Tags:        []string{"Users"},
 		Security: []map[string][]string{
 			{"bearerAuth": {}},
 		},
 	}, func(ctx context.Context, input *UpdateUserInput) (*SingleUserOutput, error) {
-		if _, err := auth.RequireRoles(ctx, "admin"); err != nil {
+		claims, err := auth.RequireRoles(ctx, "admin")
+		if err != nil {
 			return nil, huma.Error403Forbidden(err.Error())
+		}
+
+		if err := ValidateUserUpdateGuard(claims.UserID, input.ID, input.Body.Name, input.Body.Banned); err != nil {
+			return nil, huma.Error400BadRequest(err.Error())
+		}
+		if pool == nil {
+			return nil, huma.Error503ServiceUnavailable("ฐานข้อมูลไม่พร้อมใช้งาน")
 		}
 
 		if input.Body.Email != nil {
@@ -258,11 +329,18 @@ func RegisterUserRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, em
 		}
 
 		// Update fields conditionally
+		if input.Body.Name != nil {
+			_, _ = pool.Exec(ctx, `UPDATE "user" SET name = $2, updated_at = NOW() WHERE id = $1`, input.ID, strings.TrimSpace(*input.Body.Name))
+		}
+		if input.Body.Position != nil {
+			pos := NormalizeOptionalText(input.Body.Position)
+			_, _ = pool.Exec(ctx, `UPDATE "user" SET position = $2, updated_at = NOW() WHERE id = $1`, input.ID, pos)
+		}
 		if input.Body.Role != nil {
 			_, _ = pool.Exec(ctx, `UPDATE "user" SET role = $2, updated_at = NOW() WHERE id = $1`, input.ID, *input.Body.Role)
 		}
 		if input.Body.DepartmentID != nil {
-			deptID := *input.Body.DepartmentID
+			deptID := strings.TrimSpace(*input.Body.DepartmentID)
 			if deptID == "" {
 				_, _ = pool.Exec(ctx, `UPDATE "user" SET department_id = NULL, updated_at = NOW() WHERE id = $1`, input.ID)
 			} else {
@@ -270,24 +348,25 @@ func RegisterUserRoutes(api huma.API, pool *pgxpool.Pool, cfg *config.Config, em
 			}
 		}
 		if input.Body.Phone != nil {
-			_, _ = pool.Exec(ctx, `UPDATE "user" SET phone = $2, updated_at = NOW() WHERE id = $1`, input.ID, *input.Body.Phone)
+			ph := NormalizeOptionalText(input.Body.Phone)
+			_, _ = pool.Exec(ctx, `UPDATE "user" SET phone = $2, updated_at = NOW() WHERE id = $1`, input.ID, ph)
 		}
 		if input.Body.Banned != nil {
 			_, _ = pool.Exec(ctx, `UPDATE "user" SET banned = $2, updated_at = NOW() WHERE id = $1`, input.ID, *input.Body.Banned)
 		}
 
 		var u ManageUserDTO
-		err := pool.QueryRow(ctx, `
-			SELECT u.id, u.name, u.email, u.email_verified, u.role, r.name AS role_name, COALESCE(u.banned, FALSE),
-			       u.department_id, d.full_name, u.phone, (a.password IS NOT NULL), u.created_at
+		err = pool.QueryRow(ctx, `
+			SELECT u.id, u.name, u.email, u.email_verified, u.image, u.role, r.name AS role_name, COALESCE(u.banned, FALSE),
+			       u.department_id, d.full_name, d.short_name, u.position, u.phone, (a.password IS NOT NULL), u.created_at
 			FROM "user" u
 			LEFT JOIN "departments" d ON d.id = u.department_id
 			LEFT JOIN "account" a ON a.user_id = u.id AND a.provider_id = 'credential'
 			LEFT JOIN "roles" r ON r.id = u.role
 			WHERE u.id = $1
 		`, input.ID).Scan(
-			&u.ID, &u.Name, &u.Email, &u.EmailVerified, &u.Role, &u.RoleName, &u.Banned,
-			&u.DepartmentID, &u.DepartmentName, &u.Phone, &u.HasPassword, &u.CreatedAt,
+			&u.ID, &u.Name, &u.Email, &u.EmailVerified, &u.Image, &u.Role, &u.RoleName, &u.Banned,
+			&u.DepartmentID, &u.DepartmentName, &u.DepartmentShortName, &u.Position, &u.Phone, &u.HasPassword, &u.CreatedAt,
 		)
 
 		if err != nil {

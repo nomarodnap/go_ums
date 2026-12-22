@@ -5,7 +5,7 @@ export default function SignInLoading() {
     <LoadingEffect
       fullScreen
       message="กำลังจัดเตรียมตราสัญลักษณ์และระบบ..."
-      subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+      subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
     />
   );
 }

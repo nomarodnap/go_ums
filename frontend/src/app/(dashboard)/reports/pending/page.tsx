@@ -68,7 +68,7 @@ export default function PendingReportPage() {
       <LoadingEffect
         fullScreen
         message="กำลังรวบรวมข้อมูลยอดค้างชำระ (ประมาณการ)..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }

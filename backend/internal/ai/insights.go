@@ -214,7 +214,7 @@ func (s *SummaryService) GetMonthlySummary(ctx context.Context, scope UserScope,
 	}
 
 	rawJSON, _ := json.Marshal(bundle)
-	systemPrompt := `คุณคือนักวิเคราะห์งบประมาณและผู้ตรวจสอบระบบรายงานค่าสาธารณูปโภค กรมประมง
+	systemPrompt := `คุณคือนักวิเคราะห์งบประมาณและผู้ตรวจสอบระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง
 จงวิเคราะห์ข้อมูลจริงใน JSON ที่ได้รับ แล้วสรุปผลและข้อเสนอแนะเชิงปฏิบัติเป็นภาษาไทยในรูปแบบ JSON เท่านั้น:
 {
   "headline": "ประโยคสรุปภาพรวมสำคัญ 1 ประโยคที่กระชับและระบุตัวเลขสำคัญ",
@@ -576,7 +576,7 @@ func (s *SummaryService) ExplainAnomaly(ctx context.Context, scope UserScope, bi
 		flags = append(flags, "เลขที่ใบแจ้งหนี้ซ้ำซ้อน")
 	}
 	if fAnomalyExp {
-		flags = append(flags, "ค่าใช้จ่ายสูง/ต่ำผิดปกติทางสถิติ")
+		flags = append(flags, "ค่าใช้จ่ายสูงผิดปกติ (เทียบสถิติและค่าประมาณการ AI)")
 	}
 	if fManual {
 		if manualReason != nil && strings.TrimSpace(*manualReason) != "" {

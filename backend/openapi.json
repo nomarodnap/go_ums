@@ -1,6 +1,408 @@
 {
   "components": {
     "schemas": {
+      "AIChatInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AIChatInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "departmentId": {
+            "description": "Specific department ID when in department scope",
+            "type": "string"
+          },
+          "messages": {
+            "description": "Conversation history ending with the latest user message",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "scope": {
+            "description": "Target scope: 'all' (whole department 292 departments) or 'department' (strictly department scope, like LINE OA)",
+            "type": "string"
+          },
+          "sessionId": {
+            "description": "Optional session ID for persistent web chat history",
+            "type": "string"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "type": "object"
+      },
+      "AIChatOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AIChatOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reply": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "toolsUsed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "reply",
+          "toolsUsed",
+          "model"
+        ],
+        "type": "object"
+      },
+      "AIDeleteSessionOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AIDeleteSessionOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
+      "AIExplainBillInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AIExplainBillInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "force": {
+            "description": "Bypass cache and regenerate explanation",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "AIForecastInsightsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AIForecastInsightsInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "departmentId": {
+            "description": "Target department ID when scope is 'department'",
+            "type": "string"
+          },
+          "fiscalYear": {
+            "description": "Target fiscal year (BE or CE, 0 = auto)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "force": {
+            "description": "Bypass cache and regenerate AI forecast advice",
+            "type": "boolean"
+          },
+          "horizon": {
+            "description": "Forecast horizon in months (1-12, default 6)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "description": "Target scope: 'all' or 'department'",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AIGetSessionOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AIGetSessionOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatSessionMessage"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "session": {
+            "$ref": "#/components/schemas/ChatSession"
+          }
+        },
+        "required": [
+          "session",
+          "messages"
+        ],
+        "type": "object"
+      },
+      "AIListSessionsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AIListSessionsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ChatSession"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sessions"
+        ],
+        "type": "object"
+      },
+      "AIRefreshSummaryInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AIRefreshSummaryInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "departmentId": {
+            "description": "Target department ID when scope is 'department'",
+            "type": "string"
+          },
+          "month": {
+            "description": "Billing month (1-12)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "description": "Target scope: 'all' or 'department'",
+            "type": "string"
+          },
+          "year": {
+            "description": "Billing year (BE or CE)",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "AIStatusOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AIStatusOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "provider",
+          "model",
+          "isAdmin",
+          "departmentName"
+        ],
+        "type": "object"
+      },
+      "AISummaryResponseBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AISummaryResponseBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "billingMonth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingYearBE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingYearCE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cached": {
+            "type": "boolean"
+          },
+          "departmentId": {
+            "type": "string"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "generatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hasSummary": {
+            "type": "boolean"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "keyPoints": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/MonthlySummaryMetrics"
+          },
+          "model": {
+            "type": "string"
+          },
+          "periodLabel": {
+            "type": "string"
+          },
+          "recommendations": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "hasSummary",
+          "scope",
+          "departmentName",
+          "billingMonth",
+          "billingYearCE",
+          "billingYearBE",
+          "periodLabel",
+          "headline",
+          "keyPoints",
+          "recommendations",
+          "metrics",
+          "model",
+          "source",
+          "cached"
+        ],
+        "type": "object"
+      },
+      "AISyncEmbeddingsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AISyncEmbeddingsInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "force": {
+            "description": "Re-generate embeddings even when content hash is unchanged",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ActivityLogDTO": {
         "additionalProperties": false,
         "properties": {
@@ -36,6 +438,794 @@
           "userId",
           "action",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "AlertPredictionItem": {
+        "additionalProperties": false,
+        "properties": {
+          "baselineAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "budgetUtilizationPct": {
+            "format": "double",
+            "type": "number"
+          },
+          "departmentId": {
+            "type": "string"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "departmentShortName": {
+            "type": "string"
+          },
+          "predictedAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recentIncidentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "recommendedAction": {
+            "type": "string"
+          },
+          "riskCategories": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "riskScore": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "utilityType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "departmentId",
+          "departmentName",
+          "utilityType",
+          "riskScore",
+          "severity",
+          "riskCategories",
+          "title",
+          "reason",
+          "recommendedAction"
+        ],
+        "type": "object"
+      },
+      "AllocateToChildItemInput": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "double",
+            "type": "number"
+          },
+          "childDepartmentId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "childDepartmentId",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "AllocateToChildrenInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AllocateToChildrenInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "budgetCode": {
+            "description": "Official budget code",
+            "minLength": 1,
+            "type": "string"
+          },
+          "fiscalYear": {
+            "description": "Thai fiscal year (BE, e.g. 2570)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Child department allocation items",
+            "items": {
+              "$ref": "#/components/schemas/AllocateToChildItemInput"
+            },
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "Optional transfer remarks",
+            "type": "string"
+          },
+          "parentDepartmentId": {
+            "description": "Target parent department ID",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fiscalYear",
+          "budgetCode",
+          "items"
+        ],
+        "type": "object"
+      },
+      "AllocationFiscalSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AllocationFiscalSummary.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "departmentAccumulated": {
+            "format": "double",
+            "type": "number"
+          },
+          "fiscalYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationSummaryRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "programAccumulated": {
+            "format": "double",
+            "type": "number"
+          },
+          "roundCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalAccumulated": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fiscalYear",
+          "roundCount",
+          "totalAccumulated",
+          "departmentAccumulated",
+          "programAccumulated",
+          "items"
+        ],
+        "type": "object"
+      },
+      "AllocationPreviewMatchedItem": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "double",
+            "type": "number"
+          },
+          "isNewProgram": {
+            "type": "boolean"
+          },
+          "newAccumulated": {
+            "format": "double",
+            "type": "number"
+          },
+          "previousAccumulated": {
+            "format": "double",
+            "type": "number"
+          },
+          "programType": {
+            "type": "string"
+          },
+          "rowNumbers": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "targetCode": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "targetType",
+          "targetId",
+          "targetName",
+          "sourceLabel",
+          "amount",
+          "previousAccumulated",
+          "newAccumulated",
+          "rowNumbers"
+        ],
+        "type": "object"
+      },
+      "AllocationPreviewResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AllocationPreviewResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "matched": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationPreviewMatchedItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationPreviewSkippedItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AllocationPreviewSummary"
+          },
+          "unmatchedDepartments": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationPreviewUnmatchedItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "unmatchedPrograms": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationPreviewUnmatchedItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "matched",
+          "unmatchedDepartments",
+          "unmatchedPrograms",
+          "skipped",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "AllocationPreviewSkippedItem": {
+        "additionalProperties": false,
+        "properties": {
+          "amountRaw": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rowNumber": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rowNumber",
+          "label",
+          "amountRaw",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "AllocationPreviewSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "fiscalYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "importDeptAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "importProgramAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "importTotalAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "matchedCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "matchedDeptCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "matchedProgramCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "newProgramCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "newYearTotal": {
+            "format": "double",
+            "type": "number"
+          },
+          "previousYearTotal": {
+            "format": "double",
+            "type": "number"
+          },
+          "skippedCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unmatchedDeptCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unmatchedProgramCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unmatchedTotalAmount": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fiscalYear",
+          "matchedCount",
+          "matchedDeptCount",
+          "matchedProgramCount",
+          "newProgramCount",
+          "unmatchedDeptCount",
+          "unmatchedProgramCount",
+          "skippedCount",
+          "importTotalAmount",
+          "importDeptAmount",
+          "importProgramAmount",
+          "unmatchedTotalAmount",
+          "previousYearTotal",
+          "newYearTotal"
+        ],
+        "type": "object"
+      },
+      "AllocationPreviewUnmatchedItem": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "double",
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "programType": {
+            "type": "string"
+          },
+          "rowNumber": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rowNumber",
+          "label",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "AllocationRoundDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "budgetCode": {
+            "type": "string"
+          },
+          "budgetCodeId": {
+            "type": "string"
+          },
+          "budgetCodeName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "deptItemCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fiscalYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "itemCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "programItemCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "roundName": {
+            "type": "string"
+          },
+          "sourceFilename": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "fiscalYear",
+          "roundName",
+          "budgetCode",
+          "sourceFilename",
+          "totalAmount",
+          "itemCount",
+          "deptItemCount",
+          "programItemCount",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "AllocationRoundDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AllocationRoundDetail.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationRoundItemDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "round": {
+            "$ref": "#/components/schemas/AllocationRoundDTO"
+          }
+        },
+        "required": [
+          "round",
+          "items"
+        ],
+        "type": "object"
+      },
+      "AllocationRoundItemDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "double",
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fiscalYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "programType": {
+            "type": "string"
+          },
+          "roundId": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "targetCode": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "roundId",
+          "fiscalYear",
+          "targetType",
+          "targetId",
+          "targetName",
+          "sourceLabel",
+          "amount",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "AllocationRoundsListResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AllocationRoundsListResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "departmentAccumulated": {
+            "format": "double",
+            "type": "number"
+          },
+          "fiscalYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "programAccumulated": {
+            "format": "double",
+            "type": "number"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationRoundDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "suggestedNextRound": {
+            "type": "string"
+          },
+          "totalAccumulated": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fiscalYear",
+          "rounds",
+          "totalAccumulated",
+          "departmentAccumulated",
+          "programAccumulated",
+          "suggestedNextRound"
+        ],
+        "type": "object"
+      },
+      "AllocationSummaryRow": {
+        "additionalProperties": false,
+        "properties": {
+          "programType": {
+            "type": "string"
+          },
+          "roundCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "targetCode": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "targetType",
+          "targetId",
+          "targetName",
+          "roundCount",
+          "totalAmount"
+        ],
+        "type": "object"
+      },
+      "AnomalyExplanation": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AnomalyExplanation.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "actionItems": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "billCode": {
+            "type": "string"
+          },
+          "billId": {
+            "type": "string"
+          },
+          "billingMonth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingYearBE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "cached": {
+            "type": "boolean"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "generatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/BillHistoricalSample"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "invoiceAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "serviceNumber": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/StatisticalAnomalyResult"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "utilityType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "billId",
+          "billCode",
+          "departmentName",
+          "utilityType",
+          "billingMonth",
+          "billingYearBE",
+          "serviceNumber",
+          "invoiceAmount",
+          "severity",
+          "flags",
+          "summary",
+          "reasons",
+          "actionItems",
+          "model",
+          "cached",
+          "generatedAt"
         ],
         "type": "object"
       },
@@ -150,6 +1340,47 @@
         ],
         "type": "object"
       },
+      "BatchAllocateResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/BatchAllocateResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "batchId": {
+            "type": "string"
+          },
+          "createdCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "transfers": {
+            "items": {
+              "$ref": "#/components/schemas/TransferRecordDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "batchId",
+          "createdCount",
+          "totalAmount",
+          "transfers"
+        ],
+        "type": "object"
+      },
       "BillDTO": {
         "additionalProperties": false,
         "properties": {
@@ -218,6 +1449,15 @@
           },
           "depositUnitName": {
             "type": "string"
+          },
+          "disbursements": {
+            "items": {
+              "$ref": "#/components/schemas/BillDisbursementDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "disbursingReceivedDate": {
             "format": "date-time",
@@ -370,6 +1610,185 @@
           "isPendingBillOnly",
           "createdAt",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "BillDisbursementDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "attachmentDirectPayment": {
+            "type": "string"
+          },
+          "attachmentKtbReport": {
+            "type": "string"
+          },
+          "budgetCode": {
+            "type": "string"
+          },
+          "costCenterCode": {
+            "type": "string"
+          },
+          "docType": {
+            "type": "string"
+          },
+          "fundSource": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "paidAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "paymentDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "paymentDocNumber": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fundSource",
+          "paidAmount",
+          "sortOrder"
+        ],
+        "type": "object"
+      },
+      "BillHistoricalSample": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "double",
+            "type": "number"
+          },
+          "billCode": {
+            "type": "string"
+          },
+          "billId": {
+            "type": "string"
+          },
+          "billingMonth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serviceNumber": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "billId",
+          "billingMonth",
+          "billingYear",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "BillSearchHit": {
+        "additionalProperties": false,
+        "properties": {
+          "billCode": {
+            "type": "string"
+          },
+          "billingMonth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingYearBE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingYearCE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "departmentId": {
+            "type": "string"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "hasAnomaly": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invoiceAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "invoiceStatus": {
+            "type": "string"
+          },
+          "keywordScore": {
+            "format": "double",
+            "type": "number"
+          },
+          "matchReasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "province": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "score": {
+            "format": "double",
+            "type": "number"
+          },
+          "semanticScore": {
+            "format": "double",
+            "type": "number"
+          },
+          "serviceNumber": {
+            "type": "string"
+          },
+          "utilityType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "departmentId",
+          "departmentName",
+          "utilityType",
+          "billingMonth",
+          "billingYearCE",
+          "billingYearBE",
+          "invoiceAmount",
+          "paymentStatus",
+          "invoiceStatus",
+          "hasAnomaly",
+          "score",
+          "semanticScore",
+          "keywordScore",
+          "matchReasons"
         ],
         "type": "object"
       },
@@ -585,6 +2004,47 @@
         ],
         "type": "object"
       },
+      "BudgetCodeBalanceDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "allocatedAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "budgetCode": {
+            "type": "string"
+          },
+          "budgetCodeName": {
+            "type": "string"
+          },
+          "netAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "remainingAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "spentAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "transferredAmount": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "budgetCode",
+          "budgetCodeName",
+          "allocatedAmount",
+          "transferredAmount",
+          "netAmount",
+          "spentAmount",
+          "remainingAmount"
+        ],
+        "type": "object"
+      },
       "BudgetCodeDTO": {
         "additionalProperties": false,
         "properties": {
@@ -664,6 +2124,18 @@
           "name": {
             "type": "string"
           },
+          "netAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "remainingAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "spentAmount": {
+            "format": "double",
+            "type": "number"
+          },
           "transferredAmount": {
             "format": "double",
             "type": "number"
@@ -679,8 +2151,179 @@
           "name",
           "allocatedAmount",
           "transferredAmount",
+          "netAmount",
+          "spentAmount",
+          "remainingAmount",
           "departmentId",
           "fiscalYear",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "BudgetPlanSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "allocatedAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "availableFiscalYearsBE": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "departmentPlans": {
+            "items": {
+              "$ref": "#/components/schemas/DepartmentBudgetPlanItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "fiscalYearBE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fiscalYearCE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fiscalYearLabel": {
+            "type": "string"
+          },
+          "monthsElapsed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "monthsRemaining": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "netBudget": {
+            "format": "double",
+            "type": "number"
+          },
+          "projectedBalance": {
+            "format": "double",
+            "type": "number"
+          },
+          "projectedRemainingSpend": {
+            "format": "double",
+            "type": "number"
+          },
+          "projectedTotalSpend": {
+            "format": "double",
+            "type": "number"
+          },
+          "projectedUtilizationPct": {
+            "format": "double",
+            "type": "number"
+          },
+          "recommendedAdditional": {
+            "format": "double",
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "transferredAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "utilizationPct": {
+            "format": "double",
+            "type": "number"
+          },
+          "ytdPaid": {
+            "format": "double",
+            "type": "number"
+          },
+          "ytdPending": {
+            "format": "double",
+            "type": "number"
+          },
+          "ytdSpent": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fiscalYearCE",
+          "fiscalYearBE",
+          "fiscalYearLabel",
+          "availableFiscalYearsBE",
+          "netBudget",
+          "allocatedAmount",
+          "transferredAmount",
+          "ytdSpent",
+          "ytdPaid",
+          "ytdPending",
+          "projectedRemainingSpend",
+          "projectedTotalSpend",
+          "projectedBalance",
+          "utilizationPct",
+          "projectedUtilizationPct",
+          "monthsElapsed",
+          "monthsRemaining",
+          "recommendedAdditional",
+          "status",
+          "departmentPlans"
+        ],
+        "type": "object"
+      },
+      "BudgetProgram": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/BudgetProgram.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "fiscalYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "programType": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fiscalYear",
+          "programType",
+          "name",
+          "isActive",
           "createdAt",
           "updatedAt"
         ],
@@ -719,6 +2362,335 @@
           "usedAmount",
           "remainingAmount",
           "isWarning"
+        ],
+        "type": "object"
+      },
+      "CategorizeBillRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CategorizeBillRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "amount": {
+            "format": "double",
+            "type": "number"
+          },
+          "billingMonth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currentBudgetCode": {
+            "type": "string"
+          },
+          "currentUtilityType": {
+            "type": "string"
+          },
+          "departmentId": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "serviceNumber": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CategorizeBillResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CategorizeBillResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "budgetCode": {
+            "type": "string"
+          },
+          "budgetCodeName": {
+            "type": "string"
+          },
+          "budgetFiscalYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "matchedServiceNumber": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "reasoning": {
+            "type": "string"
+          },
+          "utilityType": {
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "utilityType",
+          "accountCode",
+          "budgetCode",
+          "confidence",
+          "reasoning",
+          "warnings",
+          "model"
+        ],
+        "type": "object"
+      },
+      "ChatAttachment": {
+        "additionalProperties": false,
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "contentType",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ChatMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "attachment": {
+            "$ref": "#/components/schemas/ChatAttachment"
+          },
+          "content": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "type": "object"
+      },
+      "ChatSession": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "departmentId": {
+            "type": "string"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastMessage": {
+            "type": "string"
+          },
+          "messageCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "title",
+          "scope",
+          "messageCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ChatSessionMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "attachmentName": {
+            "type": "string"
+          },
+          "attachmentType": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "toolsUsed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "sessionId",
+          "role",
+          "content",
+          "toolsUsed",
+          "model",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "CommitAllocationItemInput": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "format": "double",
+            "type": "number"
+          },
+          "programType": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "targetType",
+          "sourceLabel",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "CreateAllocationRoundInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateAllocationRoundInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "budgetCode": {
+            "description": "Selected official budget code string (fallback if ID omitted)",
+            "type": "string"
+          },
+          "budgetCodeId": {
+            "description": "Selected official budget code ID from budget_codes",
+            "type": "string"
+          },
+          "fiscalYear": {
+            "description": "Thai fiscal year (BE, e.g. 2570)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Matched department \u0026 program allocations to commit",
+            "items": {
+              "$ref": "#/components/schemas/CommitAllocationItemInput"
+            },
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "roundName": {
+            "description": "Round label, e.g. งวดที่ 1",
+            "minLength": 1,
+            "type": "string"
+          },
+          "sourceFilename": {
+            "description": "Original Excel file name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fiscalYear",
+          "roundName",
+          "items"
         ],
         "type": "object"
       },
@@ -768,6 +2740,15 @@
           },
           "depositUnitId": {
             "type": "string"
+          },
+          "disbursements": {
+            "items": {
+              "$ref": "#/components/schemas/BillDisbursementDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "disbursingReceivedDate": {
             "format": "date-time",
@@ -904,6 +2885,46 @@
           "code",
           "name",
           "fiscalYear"
+        ],
+        "type": "object"
+      },
+      "CreateBudgetProgramInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateBudgetProgramInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "description": "Optional remarks",
+            "type": "string"
+          },
+          "fiscalYear": {
+            "description": "Thai fiscal year (BE, e.g. 2570)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "isActive": {
+            "description": "Active status (default true)",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Full name starting with แผนงาน, ผลผลิต, โครงการ, or กิจกรรม",
+            "minLength": 2,
+            "type": "string"
+          },
+          "programType": {
+            "description": "Program type: แผนงาน, ผลผลิต, โครงการ, or กิจกรรม (auto-detected from name if omitted)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -1087,6 +3108,9 @@
           "phone": {
             "type": "string"
           },
+          "position": {
+            "type": "string"
+          },
           "role": {
             "type": "string"
           }
@@ -1096,6 +3120,114 @@
           "email",
           "role",
           "departmentId"
+        ],
+        "type": "object"
+      },
+      "DashboardBudgetCodeItemDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "allocatedAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "budgetCode": {
+            "type": "string"
+          },
+          "budgetCodeName": {
+            "type": "string"
+          },
+          "netAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "remainingAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "spentAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "transferredAmount": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "budgetCode",
+          "budgetCodeName",
+          "allocatedAmount",
+          "transferredAmount",
+          "netAmount",
+          "spentAmount",
+          "remainingAmount"
+        ],
+        "type": "object"
+      },
+      "DashboardBudgetSummaryDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "allocatedAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "fiscalYearBE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardBudgetCodeItemDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "netBudget": {
+            "format": "double",
+            "type": "number"
+          },
+          "paidAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "pendingAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "remainingAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "spentAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "transferredAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "utilizationPct": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fiscalYearBE",
+          "allocatedAmount",
+          "transferredAmount",
+          "netBudget",
+          "paidAmount",
+          "pendingAmount",
+          "spentAmount",
+          "remainingAmount",
+          "utilizationPct",
+          "status",
+          "items"
         ],
         "type": "object"
       },
@@ -1114,6 +3246,9 @@
           "auditIssuesCount": {
             "format": "int64",
             "type": "integer"
+          },
+          "budgetSummary": {
+            "$ref": "#/components/schemas/DashboardBudgetSummaryDTO"
           },
           "departmentName": {
             "type": "string"
@@ -1156,6 +3291,15 @@
           "scope": {
             "type": "string"
           },
+          "serviceStatusData": {
+            "items": {
+              "$ref": "#/components/schemas/StatusDataPointDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "statusData": {
             "items": {
               "$ref": "#/components/schemas/StatusDataPointDTO"
@@ -1187,6 +3331,10 @@
             "type": "integer"
           },
           "totalInvoicesCurrentMonth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalPaidBills": {
             "format": "int64",
             "type": "integer"
           },
@@ -1226,11 +3374,13 @@
           "totalInvoicesCurrentMonth",
           "totalPendingBills",
           "totalPaidCurrentMonth",
+          "totalPaidBills",
           "totalAnomalies",
           "recentAnomalies",
           "topDepartments",
           "trendData",
           "statusData",
+          "serviceStatusData",
           "totalAmount",
           "paidAmount",
           "pendingAmount",
@@ -1263,6 +3413,130 @@
         "required": [
           "success",
           "message"
+        ],
+        "type": "object"
+      },
+      "DepartmentBudgetBalancesDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/DepartmentBudgetBalancesDTO.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "departmentId": {
+            "type": "string"
+          },
+          "fiscalYearBE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetCodeBalanceDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "totalAllocated": {
+            "format": "double",
+            "type": "number"
+          },
+          "totalNetBudget": {
+            "format": "double",
+            "type": "number"
+          },
+          "totalRemaining": {
+            "format": "double",
+            "type": "number"
+          },
+          "totalSpent": {
+            "format": "double",
+            "type": "number"
+          },
+          "totalTransferred": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "departmentId",
+          "fiscalYearBE",
+          "totalAllocated",
+          "totalTransferred",
+          "totalNetBudget",
+          "totalSpent",
+          "totalRemaining",
+          "items"
+        ],
+        "type": "object"
+      },
+      "DepartmentBudgetPlanItem": {
+        "additionalProperties": false,
+        "properties": {
+          "allocatedAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "departmentId": {
+            "type": "string"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "departmentShortName": {
+            "type": "string"
+          },
+          "netBudget": {
+            "format": "double",
+            "type": "number"
+          },
+          "projectedBalance": {
+            "format": "double",
+            "type": "number"
+          },
+          "projectedTotalSpend": {
+            "format": "double",
+            "type": "number"
+          },
+          "projectedUtilizationPct": {
+            "format": "double",
+            "type": "number"
+          },
+          "recommendedAdjustment": {
+            "format": "double",
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "transferredAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "ytdSpent": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "departmentId",
+          "departmentName",
+          "allocatedAmount",
+          "transferredAmount",
+          "netBudget",
+          "ytdSpent",
+          "projectedTotalSpend",
+          "projectedBalance",
+          "projectedUtilizationPct",
+          "recommendedAdjustment",
+          "status"
         ],
         "type": "object"
       },
@@ -1341,6 +3615,62 @@
           "fullName",
           "createdAt",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "DepartmentSearchHit": {
+        "additionalProperties": false,
+        "properties": {
+          "costCenterCode": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "keywordScore": {
+            "format": "double",
+            "type": "number"
+          },
+          "matchReasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "province": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "score": {
+            "format": "double",
+            "type": "number"
+          },
+          "semanticScore": {
+            "format": "double",
+            "type": "number"
+          },
+          "shortName": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "score",
+          "semanticScore",
+          "keywordScore",
+          "matchReasons"
         ],
         "type": "object"
       },
@@ -1494,6 +3824,243 @@
         },
         "type": "object"
       },
+      "EstimateBillRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/EstimateBillRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "billingMonth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "departmentId": {
+            "type": "string"
+          },
+          "force": {
+            "type": "boolean"
+          },
+          "serviceNumbers": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "utilityType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "serviceNumbers",
+          "billingMonth",
+          "billingYear"
+        ],
+        "type": "object"
+      },
+      "EstimateBillResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/EstimateBillResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "baselineAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "cached": {
+            "type": "boolean"
+          },
+          "confidenceLevel": {
+            "type": "string"
+          },
+          "estimatedAmount": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "generatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lowerBound": {
+            "format": "double",
+            "type": "number"
+          },
+          "method": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reasoning": {
+            "type": "string"
+          },
+          "sameMonthLastYear": {
+            "format": "double",
+            "type": "number"
+          },
+          "sampleMonths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "upperBound": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "estimatedAmount",
+          "sampleMonths",
+          "confidenceLevel",
+          "method",
+          "reasoning",
+          "model",
+          "cached",
+          "generatedAt"
+        ],
+        "type": "object"
+      },
+      "ExcelImportRowInput": {
+        "additionalProperties": false,
+        "properties": {
+          "amountRaw": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "rowNumber": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rowNumber",
+          "label",
+          "amountRaw"
+        ],
+        "type": "object"
+      },
+      "ExtractDocumentResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ExtractDocumentResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "billingMonth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingMonthStr": {
+            "type": "string"
+          },
+          "billingYearBE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "billingYearCE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "budgetCode": {
+            "type": "string"
+          },
+          "budgetCodeName": {
+            "type": "string"
+          },
+          "budgetFiscalYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "invoiceAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "invoiceDate": {
+            "type": "string"
+          },
+          "invoiceDateRaw": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "matchedServiceNumber": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "serviceNumber": {
+            "type": "string"
+          },
+          "usageAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "utilityType": {
+            "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "utilityType",
+          "accountCode",
+          "confidence",
+          "warnings",
+          "model"
+        ],
+        "type": "object"
+      },
       "FlagManualAnomalyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1518,6 +4085,249 @@
         },
         "required": [
           "reason"
+        ],
+        "type": "object"
+      },
+      "ForecastAIInsights": {
+        "additionalProperties": false,
+        "properties": {
+          "budgetRecommendations": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "cached": {
+            "type": "boolean"
+          },
+          "executiveSummary": {
+            "type": "string"
+          },
+          "generatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hasInsights": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "preventiveActions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "hasInsights",
+          "executiveSummary",
+          "budgetRecommendations",
+          "preventiveActions",
+          "model",
+          "cached"
+        ],
+        "type": "object"
+      },
+      "ForecastResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ForecastResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "alertPredictions": {
+            "items": {
+              "$ref": "#/components/schemas/AlertPredictionItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "budgetPlan": {
+            "$ref": "#/components/schemas/BudgetPlanSummary"
+          },
+          "confidenceLabel": {
+            "type": "string"
+          },
+          "confidenceLevel": {
+            "type": "string"
+          },
+          "departmentId": {
+            "type": "string"
+          },
+          "departmentName": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "historicalAvgMonthly": {
+            "format": "double",
+            "type": "number"
+          },
+          "horizon": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "insights": {
+            "$ref": "#/components/schemas/ForecastAIInsights"
+          },
+          "latestMonthActual": {
+            "format": "double",
+            "type": "number"
+          },
+          "latestMonthLabel": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "moMForecastChangePct": {
+            "format": "double",
+            "type": "number"
+          },
+          "nextMonthLabel": {
+            "type": "string"
+          },
+          "nextMonthLowerBound": {
+            "format": "double",
+            "type": "number"
+          },
+          "nextMonthPredicted": {
+            "format": "double",
+            "type": "number"
+          },
+          "nextMonthUpperBound": {
+            "format": "double",
+            "type": "number"
+          },
+          "sampleMonths": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastSeriesPoint"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "utilityBreakdown": {
+            "items": {
+              "$ref": "#/components/schemas/UtilityForecastItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "scope",
+          "departmentName",
+          "horizon",
+          "sampleMonths",
+          "confidenceLevel",
+          "confidenceLabel",
+          "method",
+          "nextMonthLabel",
+          "nextMonthPredicted",
+          "nextMonthLowerBound",
+          "nextMonthUpperBound",
+          "latestMonthLabel",
+          "latestMonthActual",
+          "moMForecastChangePct",
+          "historicalAvgMonthly",
+          "series",
+          "utilityBreakdown",
+          "budgetPlan",
+          "alertPredictions",
+          "insights"
+        ],
+        "type": "object"
+      },
+      "ForecastSeriesPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "actualAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "billCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fullLabel": {
+            "type": "string"
+          },
+          "isForecast": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lowerBound": {
+            "format": "double",
+            "type": "number"
+          },
+          "month": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "predictedAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "seasonalIndex": {
+            "format": "double",
+            "type": "number"
+          },
+          "upperBound": {
+            "format": "double",
+            "type": "number"
+          },
+          "yearBE": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "yearCE": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "yearCE",
+          "yearBE",
+          "label",
+          "fullLabel",
+          "actualAmount",
+          "predictedAmount",
+          "lowerBound",
+          "upperBound",
+          "billCount",
+          "isForecast",
+          "seasonalIndex"
         ],
         "type": "object"
       },
@@ -1707,6 +4517,9 @@
           "departmentName": {
             "type": "string"
           },
+          "departmentShortName": {
+            "type": "string"
+          },
           "email": {
             "type": "string"
           },
@@ -1719,10 +4532,16 @@
           "id": {
             "type": "string"
           },
+          "image": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
           "phone": {
+            "type": "string"
+          },
+          "position": {
             "type": "string"
           },
           "role": {
@@ -1741,6 +4560,29 @@
           "banned",
           "hasPassword",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "MarkNotificationReadRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MarkNotificationReadRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "reason": {
+            "description": "สาเหตุหรือหมายเหตุการรับทราบ (บังคับกรอก)",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -1790,6 +4632,69 @@
           "name",
           "total",
           "paid"
+        ],
+        "type": "object"
+      },
+      "MonthlySummaryMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "combinedTotal": {
+            "format": "double",
+            "type": "number"
+          },
+          "moMChangePct": {
+            "format": "double",
+            "type": "number"
+          },
+          "paidAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "paidBills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "pendingBills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "prevMonthTotal": {
+            "format": "double",
+            "type": "number"
+          },
+          "recordedServices": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalAnomalies": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalBills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unrecordedServices": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "totalBills",
+          "paidBills",
+          "paidAmount",
+          "pendingBills",
+          "pendingAmount",
+          "combinedTotal",
+          "prevMonthTotal",
+          "moMChangePct",
+          "totalAnomalies",
+          "unrecordedServices",
+          "recordedServices"
         ],
         "type": "object"
       },
@@ -1875,6 +4780,89 @@
           "utilityType",
           "billCount",
           "totalAmount"
+        ],
+        "type": "object"
+      },
+      "PreviewAllocationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/PreviewAllocationInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "fiscalYear": {
+            "description": "Thai fiscal year (BE, e.g. 2570)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rows": {
+            "description": "Rows parsed from Excel columns A \u0026 B",
+            "items": {
+              "$ref": "#/components/schemas/ExcelImportRowInput"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "fiscalYear",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "RecallBudgetInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RecallBudgetInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "amount": {
+            "description": "Amount to recall (THB)",
+            "format": "double",
+            "type": "number"
+          },
+          "budgetCode": {
+            "description": "Official budget code",
+            "minLength": 1,
+            "type": "string"
+          },
+          "childDepartmentId": {
+            "description": "Child department ID to recall funds from",
+            "minLength": 1,
+            "type": "string"
+          },
+          "fiscalYear": {
+            "description": "Thai fiscal year (BE, e.g. 2570)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "description": "Optional recall remarks",
+            "type": "string"
+          },
+          "parentDepartmentId": {
+            "description": "Target parent department ID",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fiscalYear",
+          "budgetCode",
+          "childDepartmentId",
+          "amount"
         ],
         "type": "object"
       },
@@ -2231,6 +5219,101 @@
         ],
         "type": "object"
       },
+      "SearchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/SearchRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "entityType": {
+            "type": "string"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "SearchResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/SearchResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/BillSearchHit"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/DepartmentSearchHit"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "indexedCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "tookMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalScanned": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "warning": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "mode",
+          "model",
+          "bills",
+          "departments",
+          "indexedCount",
+          "totalScanned",
+          "tookMs"
+        ],
+        "type": "object"
+      },
       "SendPasswordResetResponse": {
         "additionalProperties": false,
         "properties": {
@@ -2256,6 +5339,90 @@
         ],
         "type": "object"
       },
+      "StatisticalAnomalyResult": {
+        "additionalProperties": false,
+        "properties": {
+          "currentAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "estimatedAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "iqr": {
+            "format": "double",
+            "type": "number"
+          },
+          "isAnomaly": {
+            "type": "boolean"
+          },
+          "lowerFence": {
+            "format": "double",
+            "type": "number"
+          },
+          "mean": {
+            "format": "double",
+            "type": "number"
+          },
+          "median": {
+            "format": "double",
+            "type": "number"
+          },
+          "method": {
+            "type": "string"
+          },
+          "pctDiffFromBaseline": {
+            "format": "double",
+            "type": "number"
+          },
+          "pctDiffFromEstimate": {
+            "format": "double",
+            "type": "number"
+          },
+          "q1": {
+            "format": "double",
+            "type": "number"
+          },
+          "q3": {
+            "format": "double",
+            "type": "number"
+          },
+          "sampleCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stdDev": {
+            "format": "double",
+            "type": "number"
+          },
+          "upperFence": {
+            "format": "double",
+            "type": "number"
+          },
+          "zScore": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "isAnomaly",
+          "method",
+          "sampleCount",
+          "currentAmount",
+          "mean",
+          "stdDev",
+          "median",
+          "q1",
+          "q3",
+          "iqr",
+          "lowerFence",
+          "upperFence",
+          "zScore",
+          "pctDiffFromBaseline"
+        ],
+        "type": "object"
+      },
       "StatusDataPointDTO": {
         "additionalProperties": false,
         "properties": {
@@ -2274,6 +5441,52 @@
           "name",
           "value",
           "color"
+        ],
+        "type": "object"
+      },
+      "SyncEmbeddingsResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/SyncEmbeddingsResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "durationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "indexedBills": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "indexedDepartments": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "skippedUnchanged": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "indexedBills",
+          "indexedDepartments",
+          "skippedUnchanged",
+          "failed",
+          "model",
+          "durationMs"
         ],
         "type": "object"
       },
@@ -2327,6 +5540,347 @@
         "required": [
           "name",
           "amount"
+        ],
+        "type": "object"
+      },
+      "TransferBudgetCodeSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "allocatedAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "budgetCode": {
+            "type": "string"
+          },
+          "budgetCodeName": {
+            "type": "string"
+          },
+          "netAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "remainingAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "spentAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "transferredAmount": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "budgetCode",
+          "budgetCodeName",
+          "allocatedAmount",
+          "transferredAmount",
+          "netAmount",
+          "spentAmount",
+          "remainingAmount"
+        ],
+        "type": "object"
+      },
+      "TransferChildRow": {
+        "additionalProperties": false,
+        "properties": {
+          "allocatedAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "netAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "otherTransferredAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "province": {
+            "type": "string"
+          },
+          "remainingAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "shortName": {
+            "type": "string"
+          },
+          "spentAmount": {
+            "format": "double",
+            "type": "number"
+          },
+          "transferredFromParent": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "shortName",
+          "fullName",
+          "province",
+          "isActive",
+          "allocatedAmount",
+          "transferredFromParent",
+          "otherTransferredAmount",
+          "netAmount",
+          "spentAmount",
+          "remainingAmount"
+        ],
+        "type": "object"
+      },
+      "TransferHistoryResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TransferHistoryResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TransferRecordDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "TransferParentDepartment": {
+        "additionalProperties": false,
+        "properties": {
+          "childCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "shortName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "shortName",
+          "fullName",
+          "childCount"
+        ],
+        "type": "object"
+      },
+      "TransferParentsResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TransferParentsResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "canSelectAnyParent": {
+            "type": "boolean"
+          },
+          "parents": {
+            "items": {
+              "$ref": "#/components/schemas/TransferParentDepartment"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "canSelectAnyParent",
+          "parents"
+        ],
+        "type": "object"
+      },
+      "TransferRecordDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TransferRecordDTO.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "amount": {
+            "format": "double",
+            "type": "number"
+          },
+          "batchId": {
+            "type": "string"
+          },
+          "budgetCode": {
+            "type": "string"
+          },
+          "budgetCodeName": {
+            "type": "string"
+          },
+          "childDepartmentId": {
+            "type": "string"
+          },
+          "childDepartmentName": {
+            "type": "string"
+          },
+          "childShortName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "fiscalYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "parentDepartmentId": {
+            "type": "string"
+          },
+          "parentDepartmentName": {
+            "type": "string"
+          },
+          "parentShortName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "voidReason": {
+            "type": "string"
+          },
+          "voidedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "voidedBy": {
+            "type": "string"
+          },
+          "voidedByName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "batchId",
+          "fiscalYear",
+          "budgetCode",
+          "budgetCodeName",
+          "parentDepartmentId",
+          "parentDepartmentName",
+          "parentShortName",
+          "childDepartmentId",
+          "childDepartmentName",
+          "childShortName",
+          "direction",
+          "amount",
+          "note",
+          "status",
+          "createdByName",
+          "createdAt",
+          "voidedByName",
+          "voidReason"
+        ],
+        "type": "object"
+      },
+      "TransferWorkspaceResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TransferWorkspaceResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "budgetCodes": {
+            "items": {
+              "$ref": "#/components/schemas/TransferBudgetCodeSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/TransferChildRow"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "fiscalYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/TransferParentDepartment"
+          },
+          "selectedBudgetCode": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TransferBudgetCodeSummary"
+          }
+        },
+        "required": [
+          "fiscalYear",
+          "parent",
+          "budgetCodes",
+          "selectedBudgetCode",
+          "children"
         ],
         "type": "object"
       },
@@ -2413,6 +5967,15 @@
           },
           "depositUnitId": {
             "type": "string"
+          },
+          "disbursements": {
+            "items": {
+              "$ref": "#/components/schemas/BillDisbursementDTO"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "disbursingReceivedDate": {
             "format": "date-time",
@@ -2540,6 +6103,42 @@
           },
           "name": {
             "description": "Budget Name",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateBudgetProgramInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdateBudgetProgramInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "description": "Optional remarks",
+            "type": "string"
+          },
+          "fiscalYear": {
+            "description": "Thai fiscal year (BE, e.g. 2570)",
+            "format": "int64",
+            "type": "integer"
+          },
+          "isActive": {
+            "description": "Active status",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Full name starting with แผนงาน, ผลผลิต, โครงการ, or กิจกรรม",
+            "type": "string"
+          },
+          "programType": {
+            "description": "Program type: แผนงาน, ผลผลิต, โครงการ, or กิจกรรม",
             "type": "string"
           }
         },
@@ -2714,7 +6313,14 @@
             "format": "email",
             "type": "string"
           },
+          "name": {
+            "description": "Full name",
+            "type": "string"
+          },
           "phone": {
+            "type": "string"
+          },
+          "position": {
             "type": "string"
           },
           "role": {
@@ -2747,6 +6353,10 @@
             "description": "Email address",
             "type": "string"
           },
+          "hasChildDepartments": {
+            "description": "Whether the user's department has active child (deposit) departments",
+            "type": "boolean"
+          },
           "id": {
             "description": "User unique ID",
             "type": "string"
@@ -2777,6 +6387,10 @@
             "description": "Phone number",
             "type": "string"
           },
+          "position": {
+            "description": "Official job position",
+            "type": "string"
+          },
           "role": {
             "description": "User role: admin, auditor, strategy_finance, central_staff, regional_staff, user",
             "type": "string"
@@ -2792,6 +6406,7 @@
           "email",
           "role",
           "permissions",
+          "hasChildDepartments",
           "createdAt"
         ],
         "type": "object"
@@ -2815,6 +6430,43 @@
           "utilityType",
           "total",
           "count"
+        ],
+        "type": "object"
+      },
+      "UtilityForecastItem": {
+        "additionalProperties": false,
+        "properties": {
+          "avgRecent3Months": {
+            "format": "double",
+            "type": "number"
+          },
+          "latestActual": {
+            "format": "double",
+            "type": "number"
+          },
+          "moMChangePct": {
+            "format": "double",
+            "type": "number"
+          },
+          "nextMonthPredicted": {
+            "format": "double",
+            "type": "number"
+          },
+          "sharePct": {
+            "format": "double",
+            "type": "number"
+          },
+          "utilityType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "utilityType",
+          "latestActual",
+          "avgRecent3Months",
+          "nextMonthPredicted",
+          "moMChangePct",
+          "sharePct"
         ],
         "type": "object"
       },
@@ -2843,6 +6495,25 @@
           "totalAmount"
         ],
         "type": "object"
+      },
+      "VoidTransferHTTPInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/VoidTransferHTTPInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Optional reason for voiding this transfer",
+            "type": "string"
+          }
+        },
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -2855,11 +6526,821 @@
     }
   },
   "info": {
-    "title": "ระบบรายงานค่าสาธารณูปโภค กรมประมง API",
+    "title": "ระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง API",
     "version": "2.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/ai/bills/categorize": {
+      "post": {
+        "operationId": "categorizeBillWithAI",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategorizeBillRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategorizeBillResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Recommend utility type, GL account code, and DB-grounded budget code for a bill",
+        "tags": [
+          "AI",
+          "Bills"
+        ]
+      }
+    },
+    "/api/ai/bills/estimate": {
+      "post": {
+        "operationId": "estimateBillWithAI",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstimateBillRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateBillResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Estimate utility bill amount using historical meter data and Gemini AI",
+        "tags": [
+          "AI",
+          "Bills"
+        ]
+      }
+    },
+    "/api/ai/bills/extract-document": {
+      "post": {
+        "operationId": "extractBillDocumentWithAI",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "encoding": {
+                "departmentId": {
+                  "contentType": "text/plain"
+                },
+                "file": {
+                  "contentType": "application/octet-stream"
+                }
+              },
+              "schema": {
+                "properties": {
+                  "departmentId": {
+                    "description": "Optional target department ID for matching services",
+                    "type": "string"
+                  },
+                  "file": {
+                    "contentEncoding": "binary",
+                    "contentMediaType": "application/octet-stream",
+                    "description": "Uploaded invoice PDF or image (PNG, JPEG, WebP, max 15MB)",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "departmentId"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractDocumentResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Extract utility invoice fields using Gemini multimodal vision OCR",
+        "tags": [
+          "AI",
+          "Bills"
+        ]
+      }
+    },
+    "/api/ai/bills/{billId}/explain": {
+      "post": {
+        "operationId": "explainBillAnomaly",
+        "parameters": [
+          {
+            "description": "Utility bill ID to explain",
+            "in": "path",
+            "name": "billId",
+            "required": true,
+            "schema": {
+              "description": "Utility bill ID to explain",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIExplainBillInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnomalyExplanation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Explain detected bill anomalies in plain Thai using statistical metrics and AI",
+        "tags": [
+          "AI",
+          "Audits"
+        ]
+      }
+    },
+    "/api/ai/chat": {
+      "post": {
+        "operationId": "postAIChat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIChatInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIChatOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Chat with the UMS Thai AI Assistant using Safe Tool Calling",
+        "tags": [
+          "AI"
+        ]
+      }
+    },
+    "/api/ai/embeddings/sync": {
+      "post": {
+        "operationId": "syncAIEmbeddings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AISyncEmbeddingsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncEmbeddingsResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Sync semantic embeddings for departments and utility bills (admin/central staff only)",
+        "tags": [
+          "AI",
+          "Search"
+        ]
+      }
+    },
+    "/api/ai/forecast": {
+      "get": {
+        "operationId": "getAIForecast",
+        "parameters": [
+          {
+            "description": "Scope: 'all' or 'department'",
+            "explode": false,
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "description": "Scope: 'all' or 'department'",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional target department ID",
+            "explode": false,
+            "in": "query",
+            "name": "departmentId",
+            "schema": {
+              "description": "Optional target department ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Forecast horizon in months (1-12, default 6)",
+            "explode": false,
+            "in": "query",
+            "name": "horizon",
+            "schema": {
+              "description": "Forecast horizon in months (1-12, default 6)",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional target fiscal year (BE or CE, 0 = auto)",
+            "explode": false,
+            "in": "query",
+            "name": "fiscalYear",
+            "schema": {
+              "description": "Optional target fiscal year (BE or CE, 0 = auto)",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get utility expense time-series forecast, fiscal-year budget plan, and early alert predictions",
+        "tags": [
+          "AI",
+          "Forecast"
+        ]
+      }
+    },
+    "/api/ai/forecast/insights": {
+      "post": {
+        "operationId": "generateAIForecastInsights",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIForecastInsightsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Generate cached AI strategic budget planning and preventive alert recommendations",
+        "tags": [
+          "AI",
+          "Forecast"
+        ]
+      }
+    },
+    "/api/ai/search": {
+      "post": {
+        "operationId": "postAISearch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Hybrid semantic and Thai natural-language search across bills and departments",
+        "tags": [
+          "AI",
+          "Search"
+        ]
+      }
+    },
+    "/api/ai/sessions": {
+      "get": {
+        "operationId": "listAIChatSessions",
+        "parameters": [
+          {
+            "description": "Scope filter: 'all' or 'department'",
+            "explode": false,
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "description": "Scope filter: 'all' or 'department'",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Max sessions to list (default 30)",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "Max sessions to list (default 30)",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIListSessionsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List stored AI chat sessions for the current user",
+        "tags": [
+          "AI",
+          "Sessions"
+        ]
+      }
+    },
+    "/api/ai/sessions/{sessionId}": {
+      "delete": {
+        "operationId": "deleteAIChatSession",
+        "parameters": [
+          {
+            "description": "Chat session ID",
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "description": "Chat session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIDeleteSessionOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a chat session and its message history",
+        "tags": [
+          "AI",
+          "Sessions"
+        ]
+      },
+      "get": {
+        "operationId": "getAIChatSession",
+        "parameters": [
+          {
+            "description": "Chat session ID",
+            "in": "path",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "description": "Chat session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIGetSessionOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get a chat session and its full message history",
+        "tags": [
+          "AI",
+          "Sessions"
+        ]
+      }
+    },
+    "/api/ai/status": {
+      "get": {
+        "operationId": "getAIStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIStatusOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Check AI assistant configuration status and caller scope",
+        "tags": [
+          "AI"
+        ]
+      }
+    },
+    "/api/ai/summary": {
+      "get": {
+        "operationId": "getAISummary",
+        "parameters": [
+          {
+            "description": "Scope: 'all' or 'department'",
+            "explode": false,
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "description": "Scope: 'all' or 'department'",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional target department ID",
+            "explode": false,
+            "in": "query",
+            "name": "departmentId",
+            "schema": {
+              "description": "Optional target department ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Billing month (1-12)",
+            "explode": false,
+            "in": "query",
+            "name": "month",
+            "schema": {
+              "description": "Billing month (1-12)",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Billing year (BE or CE)",
+            "explode": false,
+            "in": "query",
+            "name": "year",
+            "schema": {
+              "description": "Billing year (BE or CE)",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AISummaryResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get cached AI monthly summary and KPI insights for dashboard",
+        "tags": [
+          "AI"
+        ]
+      }
+    },
+    "/api/ai/summary/refresh": {
+      "post": {
+        "operationId": "refreshAISummary",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIRefreshSummaryInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AISummaryResponseBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Generate or regenerate AI monthly summary and insights",
+        "tags": [
+          "AI"
+        ]
+      }
+    },
     "/api/audits": {
       "get": {
         "operationId": "listAudits",
@@ -3598,6 +8079,16 @@
               "description": "Bill unique ID",
               "type": "string"
             }
+          },
+          {
+            "description": "Required reason for moving bill to archive",
+            "explode": false,
+            "in": "query",
+            "name": "reason",
+            "schema": {
+              "description": "Required reason for moving bill to archive",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3627,7 +8118,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Delete a utility bill",
+        "summary": "Move a utility bill to archived bills (soft-delete with audit log)",
         "tags": [
           "Bills"
         ]
@@ -3840,6 +8331,350 @@
         ]
       }
     },
+    "/api/budget-transfers/allocate": {
+      "post": {
+        "operationId": "allocateBudgetToChildren",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocateToChildrenInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchAllocateResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Distribute budget from parent department to one or more child departments",
+        "tags": [
+          "Budget Transfers"
+        ]
+      }
+    },
+    "/api/budget-transfers/history": {
+      "get": {
+        "operationId": "listBudgetTransferHistory",
+        "parameters": [
+          {
+            "description": "Thai fiscal year (BE, e.g. 2570)",
+            "explode": false,
+            "in": "query",
+            "name": "fiscalYear",
+            "schema": {
+              "description": "Thai fiscal year (BE, e.g. 2570)",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Parent department ID filter",
+            "explode": false,
+            "in": "query",
+            "name": "parentDepartmentId",
+            "schema": {
+              "description": "Parent department ID filter",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional budget code filter",
+            "explode": false,
+            "in": "query",
+            "name": "budgetCode",
+            "schema": {
+              "description": "Optional budget code filter",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ALL, ACTIVE, or VOIDED",
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "ALL, ACTIVE, or VOIDED",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ALL, ALLOCATE_TO_CHILD, or RECALL_FROM_CHILD",
+            "explode": false,
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "description": "ALL, ALLOCATE_TO_CHILD, or RECALL_FROM_CHILD",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferHistoryResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List budget transfer and recall audit history",
+        "tags": [
+          "Budget Transfers"
+        ]
+      }
+    },
+    "/api/budget-transfers/parents": {
+      "get": {
+        "operationId": "listBudgetTransferParents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferParentsResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List parent departments eligible for budget transfers",
+        "tags": [
+          "Budget Transfers"
+        ]
+      }
+    },
+    "/api/budget-transfers/recall": {
+      "post": {
+        "operationId": "recallBudgetFromChild",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallBudgetInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferRecordDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Recall previously transferred budget from a child department back to its parent",
+        "tags": [
+          "Budget Transfers"
+        ]
+      }
+    },
+    "/api/budget-transfers/workspace": {
+      "get": {
+        "operationId": "getBudgetTransferWorkspace",
+        "parameters": [
+          {
+            "description": "Thai fiscal year (BE, e.g. 2570)",
+            "explode": false,
+            "in": "query",
+            "name": "fiscalYear",
+            "schema": {
+              "description": "Thai fiscal year (BE, e.g. 2570)",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Target parent department ID (central roles may select any parent)",
+            "explode": false,
+            "in": "query",
+            "name": "parentDepartmentId",
+            "schema": {
+              "description": "Target parent department ID (central roles may select any parent)",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional budget code to load",
+            "explode": false,
+            "in": "query",
+            "name": "budgetCode",
+            "schema": {
+              "description": "Optional budget code to load",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferWorkspaceResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get parent budget summary and child departments for budget transfer",
+        "tags": [
+          "Budget Transfers"
+        ]
+      }
+    },
+    "/api/budget-transfers/{id}/void": {
+      "post": {
+        "operationId": "voidBudgetTransfer",
+        "parameters": [
+          {
+            "description": "Transfer record ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Transfer record ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidTransferHTTPInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferRecordDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Void an active budget transfer record and recompute department transferred budgets",
+        "tags": [
+          "Budget Transfers"
+        ]
+      }
+    },
     "/api/budgets": {
       "get": {
         "operationId": "listBudgets",
@@ -3895,6 +8730,358 @@
           }
         },
         "summary": "List department budgets",
+        "tags": [
+          "Budgets"
+        ]
+      }
+    },
+    "/api/budgets/allocations/preview": {
+      "post": {
+        "operationId": "previewBudgetAllocationImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewAllocationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocationPreviewResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Preview and validate Excel budget allocation rows against departments and programs",
+        "tags": [
+          "Budgets",
+          "Allocations"
+        ]
+      }
+    },
+    "/api/budgets/allocations/rounds": {
+      "get": {
+        "operationId": "listBudgetAllocationRounds",
+        "parameters": [
+          {
+            "description": "Thai fiscal year (BE, e.g. 2570)",
+            "explode": false,
+            "in": "query",
+            "name": "fiscalYear",
+            "schema": {
+              "description": "Thai fiscal year (BE, e.g. 2570)",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocationRoundsListResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List historical budget allocation rounds and cumulative totals for a fiscal year",
+        "tags": [
+          "Budgets",
+          "Allocations"
+        ]
+      },
+      "post": {
+        "operationId": "createBudgetAllocationRound",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAllocationRoundInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocationRoundDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Commit a budget allocation round and sync accumulated department totals to budgets",
+        "tags": [
+          "Budgets",
+          "Allocations"
+        ]
+      }
+    },
+    "/api/budgets/allocations/rounds/{id}": {
+      "delete": {
+        "operationId": "deleteBudgetAllocationRound",
+        "parameters": [
+          {
+            "description": "Budget Allocation Round ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Budget Allocation Round ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a budget allocation round and recalculate synced department budgets",
+        "tags": [
+          "Budgets",
+          "Allocations"
+        ]
+      },
+      "get": {
+        "operationId": "getBudgetAllocationRound",
+        "parameters": [
+          {
+            "description": "Budget Allocation Round ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Budget Allocation Round ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocationRoundDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get detailed items of a budget allocation round",
+        "tags": [
+          "Budgets",
+          "Allocations"
+        ]
+      }
+    },
+    "/api/budgets/allocations/summary": {
+      "get": {
+        "operationId": "getBudgetAllocationSummary",
+        "parameters": [
+          {
+            "description": "Thai fiscal year (BE, e.g. 2570)",
+            "explode": false,
+            "in": "query",
+            "name": "fiscalYear",
+            "schema": {
+              "description": "Thai fiscal year (BE, e.g. 2570)",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocationFiscalSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get cumulative budget allocation summary per department and program for a fiscal year",
+        "tags": [
+          "Budgets",
+          "Allocations"
+        ]
+      }
+    },
+    "/api/budgets/balances": {
+      "get": {
+        "operationId": "getDepartmentBudgetBalances",
+        "parameters": [
+          {
+            "description": "Department ID",
+            "explode": false,
+            "in": "query",
+            "name": "departmentId",
+            "schema": {
+              "description": "Department ID",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Fiscal Year (BE or CE)",
+            "explode": false,
+            "in": "query",
+            "name": "fiscalYear",
+            "schema": {
+              "description": "Fiscal Year (BE or CE)",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional bill ID to exclude when editing an existing bill",
+            "explode": false,
+            "in": "query",
+            "name": "excludeBillId",
+            "schema": {
+              "description": "Optional bill ID to exclude when editing an existing bill",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentBudgetBalancesDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get net remaining budget balances for a department and fiscal year",
         "tags": [
           "Budgets"
         ]
@@ -4093,6 +9280,233 @@
         "summary": "Update a budget code",
         "tags": [
           "Budgets"
+        ]
+      }
+    },
+    "/api/budgets/programs": {
+      "get": {
+        "operationId": "listBudgetPrograms",
+        "parameters": [
+          {
+            "description": "Optional filter by Thai fiscal year (BE, e.g. 2570)",
+            "explode": false,
+            "in": "query",
+            "name": "fiscalYear",
+            "schema": {
+              "description": "Optional filter by Thai fiscal year (BE, e.g. 2570)",
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Filter by program type: แผนงาน, ผลผลิต, โครงการ, or กิจกรรม",
+            "explode": false,
+            "in": "query",
+            "name": "programType",
+            "schema": {
+              "description": "Filter by program type: แผนงาน, ผลผลิต, โครงการ, or กิจกรรม",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Return only active programs",
+            "explode": false,
+            "in": "query",
+            "name": "activeOnly",
+            "schema": {
+              "description": "Return only active programs",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BudgetProgram"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List budget plans, projects, and activities (แผนงาน/โครงการ/กิจกรรม)",
+        "tags": [
+          "Budgets",
+          "Allocations"
+        ]
+      },
+      "post": {
+        "operationId": "createBudgetProgram",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBudgetProgramInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetProgram"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Create a new budget plan, project, or activity",
+        "tags": [
+          "Budgets",
+          "Allocations"
+        ]
+      }
+    },
+    "/api/budgets/programs/{id}": {
+      "delete": {
+        "operationId": "deleteBudgetProgram",
+        "parameters": [
+          {
+            "description": "Budget Program ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Budget Program ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a budget plan, project, or activity",
+        "tags": [
+          "Budgets",
+          "Allocations"
+        ]
+      },
+      "put": {
+        "operationId": "updateBudgetProgram",
+        "parameters": [
+          {
+            "description": "Budget Program ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "Budget Program ID",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBudgetProgramInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetProgram"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Update an existing budget plan, project, or activity",
+        "tags": [
+          "Budgets",
+          "Allocations"
         ]
       }
     },
@@ -4885,6 +10299,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkNotificationReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -5092,7 +10516,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "List all users with department and status",
+        "summary": "List all users with department, position, and status",
         "tags": [
           "Users"
         ]
@@ -5194,7 +10618,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Update user details, role, department, or ban status",
+        "summary": "Update user details, position, role, department, or ban status",
         "tags": [
           "Users"
         ]

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useListDepartments } from "@/lib/api/generated/departments/departments";
 import { useListDepartmentServices } from "@/lib/api/generated/departments/departments";
-import { useListUsers } from "@/lib/api/generated/users/users";
+import { usePersonnelList } from "@/lib/api/personnel-hooks";
 import { useGetCurrentUser } from "@/lib/api/generated/auth/auth";
 import { DepartmentsTable } from "./departments-table";
 import { DepartmentFormSheet } from "./department-form-sheet";
@@ -15,7 +15,7 @@ export default function DepartmentsPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
 
   const { data: deptRes, isLoading: isDeptLoading } = useListDepartments();
-  const { data: usersRes, isLoading: isUsersLoading } = useListUsers();
+  const { data: users = [], isLoading: isUsersLoading } = usePersonnelList();
   const { data: servicesRes, isLoading: isServicesLoading } = useListDepartmentServices();
   const { data: userRes, isLoading: isUserLoading } = useGetCurrentUser();
 
@@ -24,11 +24,6 @@ export default function DepartmentsPage() {
   const departments =
     deptRes?.status === 200 && Array.isArray(deptRes.data)
       ? deptRes.data
-      : [];
-
-  const users =
-    usersRes?.status === 200 && Array.isArray(usersRes.data)
-      ? usersRes.data
       : [];
 
   const services =
@@ -44,7 +39,7 @@ export default function DepartmentsPage() {
       <LoadingEffect
         fullScreen
         message="กำลังโหลดข้อมูลหน่วยงาน..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }

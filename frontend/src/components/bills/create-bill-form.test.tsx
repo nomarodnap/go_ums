@@ -5,6 +5,23 @@ import { CreateBillForm } from "./create-bill-form";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 let mockExistingBills: any[] = [];
+let mockBudgetBalances: any = null;
+const mockEstimateBillWithAI = vi.fn();
+
+vi.mock("@/lib/api/budget-balance-hooks", () => ({
+  useDepartmentBudgetBalances: () => ({
+    data: mockBudgetBalances,
+    isLoading: false,
+  }),
+}));
+
+vi.mock("@/lib/api/ai-hooks", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/ai-hooks")>();
+  return {
+    ...actual,
+    estimateBillWithAI: (...args: any[]) => mockEstimateBillWithAI(...args),
+  };
+});
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -88,6 +105,21 @@ describe("CreateBillForm - Pre-filling and Duplicate Verification", () => {
 
   beforeEach(() => {
     mockExistingBills = [];
+    mockBudgetBalances = null;
+    mockEstimateBillWithAI.mockReset();
+    mockEstimateBillWithAI.mockResolvedValue({
+      estimatedAmount: 1850.5,
+      lowerBound: 1650,
+      upperBound: 2050,
+      baselineAmount: 1800,
+      sampleMonths: 6,
+      confidenceLevel: "HIGH",
+      method: "ai",
+      reasoning: "อิงประวัติ 6 เดือนล่าสุดและช่วงฤดูร้อน คาดว่าจะใกล้เคียงเดือนก่อน",
+      model: "gemini-3.5-flash-lite",
+      cached: false,
+      generatedAt: "2026-12-22T00:00:00Z",
+    });
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -287,5 +319,149 @@ describe("CreateBillForm - Pre-filling and Duplicate Verification", () => {
     for (const code of ["KC", "KE", "KI", "KL", "KN"]) {
       expect(await screen.findByRole("option", { name: code })).toBeInTheDocument();
     }
+  });
+
+  it("renders multi-fund disbursement picker defaulting to งบประมาณ and allows adding another fund type", async () => {
+    const user = userEvent.setup();
+    await act(async () => {
+      render(
+        <QueryClientProvider client={queryClient}>
+          <CreateBillForm
+            departments={mockDepartments}
+            services={mockServices}
+            budgetCodes={mockBudgetCodes}
+            defaultDepartmentId="dept-1"
+          />
+        </QueryClientProvider>
+      );
+    });
+
+    await user.click(screen.getByText("ได้รับใบแจ้งหนี้แล้ว"));
+    await user.click(screen.getByText("เบิกจ่ายแล้ว"));
+
+    const budgetBtn = screen.getByRole("button", { name: /^งบประมาณ$/ });
+    const revolvingBtn = screen.getByRole("button", { name: /^เงินทุนหมุนเวียน$/ });
+    const extraBtn = screen.getByRole("button", { name: /^เงินนอกงบประมาณอื่นๆ$/ });
+    const contribBtn = screen.getByRole("button", { name: /^เงินสมทบ$/ });
+
+    expect(budgetBtn).toHaveAttribute("aria-pressed", "true");
+    expect(revolvingBtn).toHaveAttribute("aria-pressed", "false");
+    expect(extraBtn).toHaveAttribute("aria-pressed", "false");
+    expect(contribBtn).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(revolvingBtn);
+    expect(revolvingBtn).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("เลือกแล้ว 2 ประเภท")).toBeInTheDocument();
+    expect(screen.getAllByPlaceholderText("0.00").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("displays department net remaining budget and blocks submit when งบประมาณ exceeds remaining balance", async () => {
+    mockBudgetBalances = {
+      departmentId: "dept-1",
+      fiscalYearBE: 2569,
+      totalAllocated: 10000,
+      totalTransferred: 0,
+      totalNetBudget: 10000,
+      totalSpent: 7000,
+      totalRemaining: 3000,
+      items: [
+        {
+          budgetCode: "BG-2026-001",
+          budgetCodeName: "งบดำเนินงาน",
+          allocatedAmount: 10000,
+          transferredAmount: 0,
+          netAmount: 10000,
+          spentAmount: 7000,
+          remainingAmount: 3000,
+        },
+      ],
+    };
+
+    const user = userEvent.setup();
+    await act(async () => {
+      render(
+        <QueryClientProvider client={queryClient}>
+          <CreateBillForm
+            departments={mockDepartments}
+            services={mockServices}
+            budgetCodes={mockBudgetCodes}
+            defaultDepartmentId="dept-1"
+          />
+        </QueryClientProvider>
+      );
+    });
+
+    // Department balance strip visible in Section 4 even before PAID
+    expect(screen.getByText("งบสุทธิคงเหลือของหน่วยงาน")).toBeInTheDocument();
+    expect(screen.getByText(/คงเหลือ: ฿3,000\.00/)).toBeInTheDocument();
+
+    // Switch to RECEIVED + PAID
+    await user.click(screen.getByText("ได้รับใบแจ้งหนี้แล้ว"));
+    await user.click(screen.getByText("เบิกจ่ายแล้ว"));
+
+    // Select budget code BG-2026-001
+    const budgetTrigger = document.getElementById("disb-0-budgetCode")!;
+    await user.click(budgetTrigger);
+    await user.click(await screen.findByRole("option", { name: /BG-2026-001/ }));
+
+    // Enter 5000 in งบประมาณ (> 3000 remaining) -> submit button disabled
+    const paidInput = document.getElementById("disb-0-paidAmount") as HTMLInputElement;
+    await user.clear(paidInput);
+    await user.type(paidInput, "5000");
+
+    const blockedBtn = screen.getByRole("button", {
+      name: /ไม่อนุญาตให้บันทึก \(งบสุทธิคงเหลือไม่เพียงพอ\)/i,
+    });
+    expect(blockedBtn).toBeDisabled();
+
+    // Lower งบประมาณ to 3000 -> submit button re-enabled
+    await user.clear(paidInput);
+    await user.type(paidInput, "3000");
+    expect(screen.getByRole("button", { name: "บันทึกข้อมูล" })).toBeEnabled();
+  });
+
+  it("auto-computes read-only estimatedAmount with AI reasoning and supports recalculating with force=true", async () => {
+    const user = userEvent.setup();
+    await act(async () => {
+      render(
+        <QueryClientProvider client={queryClient}>
+          <CreateBillForm
+            departments={mockDepartments}
+            services={mockServices}
+            budgetCodes={mockBudgetCodes}
+            initialValues={{
+              departmentId: "dept-1",
+              utilityType: "ค่าโทรศัพท์",
+              serviceNumber: "053-123-456",
+              billingMonth: "2026-05",
+            }}
+          />
+        </QueryClientProvider>
+      );
+    });
+
+    // Wait for debounced AI estimate to populate read-only input + reasoning card
+    expect(
+      await screen.findByText(/อิงประวัติ 6 เดือนล่าสุดและช่วงฤดูร้อน/, {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    const estInput = document.getElementById("estimatedAmount") as HTMLInputElement;
+    expect(estInput).toHaveAttribute("readonly");
+    expect(estInput.value).toBe("1850.50");
+    expect(screen.getByText(/฿1,650\.00\s*–\s*฿2,050\.00/)).toBeInTheDocument();
+
+    // Click recalculate button -> invokes AI with force: true
+    const recalcBtn = screen.getByRole("button", { name: /คำนวณใหม่ \(AI\)/i });
+    await user.click(recalcBtn);
+    expect(mockEstimateBillWithAI).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        departmentId: "dept-1",
+        utilityType: "ค่าโทรศัพท์",
+        serviceNumbers: ["053-123-456"],
+        billingMonth: 5,
+        billingYear: 2026,
+        force: true,
+      }),
+      expect.anything(),
+    );
   });
 });

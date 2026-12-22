@@ -1,6 +1,6 @@
-# ระบบรายงานค่าสาธารณูปโภค กรมประมง (UMS)
+# ระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง (UMS)
 
-ระบบรายงานและติดตามการเบิกจ่ายค่าสาธารณูปโภค กรมประมง พัฒนาด้วยสถาปัตยกรรม Decoupled Full-Stack ประสิทธิภาพสูง:
+ระบบบริหารจัดการและติดตามการเบิกจ่ายค่าสาธารณูปโภค กรมประมง พัฒนาด้วยสถาปัตยกรรม Decoupled Full-Stack ประสิทธิภาพสูง:
 
 **Next.js 16 (App Router) + TypeScript + Zustand + TanStack Query v5 + Orval + GoLang + Chi + Huma v2 + PostgreSQL + sqlc + Goose + River + Otter Cache**
 

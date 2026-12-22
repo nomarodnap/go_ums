@@ -17,7 +17,7 @@ interface LoadingEffectProps {
 export function LoadingEffect({
   className,
   message = "กำลังโหลดข้อมูล...",
-  subMessage = "ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง",
+  subMessage = "ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง",
   fullScreen = true,
 }: LoadingEffectProps) {
   const [progress, setProgress] = useState(28);

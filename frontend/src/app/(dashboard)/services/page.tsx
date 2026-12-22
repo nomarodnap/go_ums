@@ -45,7 +45,7 @@ function ServicesContent() {
       <LoadingEffect
         fullScreen
         message="กำลังโหลดข้อมูลรหัสเครื่องวัดของหน่วยงาน..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }
@@ -80,7 +80,7 @@ export default function ServicesPage() {
         <LoadingEffect
           fullScreen
           message="กำลังโหลดข้อมูลรหัสเครื่องวัดของหน่วยงาน..."
-          subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+          subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
         />
       }
     >

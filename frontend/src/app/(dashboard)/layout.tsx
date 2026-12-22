@@ -126,7 +126,12 @@ export default function DashboardLayout({
   useEffect(() => {
     if (user && pathname && pathname !== "/unauthorized") {
       const perms = (user as any).permissions;
-      if (Array.isArray(perms) && perms.length > 0 && user.role !== "admin") {
+      const mustCheckTransferRoute =
+        pathname === "/budget-transfers" || pathname.startsWith("/budget-transfers/");
+      if (
+        (mustCheckTransferRoute || (Array.isArray(perms) && perms.length > 0)) &&
+        user.role !== "admin"
+      ) {
         if (!hasPageAccess(user as any, pathname)) {
           router.push("/unauthorized");
         }
@@ -140,7 +145,7 @@ export default function DashboardLayout({
       <LoadingEffect
         fullScreen
         message="กำลังตรวจสอบสิทธิ์การเข้าใช้งาน..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }
@@ -148,6 +153,7 @@ export default function DashboardLayout({
   const userProp = {
     name: user.name,
     department: user.departmentName || "กรมประมง",
+    hasChildDepartments: Boolean((user as any).hasChildDepartments),
     role: user.role,
     roleName: (user as any).roleName,
     permissions: (user as any).permissions,
@@ -188,7 +194,7 @@ export default function DashboardLayout({
               </div>
               <div>
                 <div className="font-semibold text-sm sm:text-base text-foreground tracking-tight flex items-center gap-2">
-                  <span>ระบบรายงานค่าสาธารณูปโภค</span>
+                  <span>ระบบบริหารจัดการค่าสาธารณูปโภค</span>
                   <span className="hidden md:inline-flex text-[10px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">
                     กรมประมง
                   </span>

@@ -223,7 +223,7 @@ export default function AuditsPage() {
       <LoadingEffect
         fullScreen
         message="กำลังโหลดข้อมูลการตรวจสอบภายใน..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }

@@ -27,6 +27,11 @@ import {
   RecentAnomaliesTable,
   type RecentAnomaly,
 } from "@/components/dashboard/recent-anomalies-table";
+import {
+  DepartmentBudgetCard,
+  type DashboardBudgetSummaryDTO,
+} from "@/components/dashboard/department-budget-card";
+import { hasPageAccess } from "@/lib/permissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -56,6 +61,8 @@ export default function DashboardOverview() {
   const isAdmin = ["admin", "auditor", "strategy_finance", "central_staff"].includes(
     user?.role || "",
   );
+  const canTransferToChildren = hasPageAccess(user as any, "/budget-transfers");
+  const canViewBudgets = hasPageAccess(user as any, "/budgets");
 
   const { data: summaryRes, isLoading } = useGetDashboardSummary({
     scope: "department",
@@ -159,7 +166,7 @@ export default function DashboardOverview() {
       <LoadingEffect
         fullScreen
         message="กำลังโหลดข้อมูลแดชบอร์ดหน่วยงาน..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }
@@ -383,6 +390,13 @@ export default function DashboardOverview() {
           </Card>
         </motion.div>
       </motion.div>
+
+      {/* Department Fiscal Year Budget Summary */}
+      <DepartmentBudgetCard
+        summary={(stats?.budgetSummary as DashboardBudgetSummaryDTO | undefined) ?? null}
+        canTransferToChildren={canTransferToChildren}
+        canViewBudgets={canViewBudgets}
+      />
 
       {/* AI Monthly Insights Panel */}
       <DashboardAIInsights

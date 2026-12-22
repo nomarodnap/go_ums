@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { createBill, getLatestEstimatedAmount } from "@/server/actions/bills";
+import { createBill } from "@/server/actions/bills";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -45,7 +45,9 @@ import {
 import { useListBills } from "@/lib/api/generated/bills/bills";
 import {
   type AICategorizeBillResponse,
+  type AIEstimateBillResponse,
   type AIExtractDocumentResponse,
+  estimateBillWithAI,
   extractAIErrorMessage,
   useCategorizeBill,
 } from "@/lib/api/ai-hooks";
@@ -54,6 +56,20 @@ import { FileUploadDropzone } from "@/components/ui/file-upload-dropzone";
 import { ServiceNumberPresets } from "@/components/bills/service-number-presets";
 import { ServiceNumberCombobox } from "@/components/bills/service-number-combobox";
 import { BillAIAssistant } from "@/components/bills/bill-ai-assistant";
+import { BillAIEstimateField } from "@/components/bills/bill-ai-estimate-field";
+import {
+  BillDisbursementSection,
+  DepartmentBudgetBalanceStrip,
+} from "@/components/bills/bill-disbursement-section";
+import {
+  createInitialDraftsMap,
+  evaluateBudgetSufficiency,
+  orderSelectedFunds,
+  parseAmountInput,
+  type DisbursementDraft,
+  type DisbursementFundSource,
+} from "@/components/bills/bill-disbursement-utils";
+import { useDepartmentBudgetBalances } from "@/lib/api/budget-balance-hooks";
 import { cn } from "@/lib/utils";
 
 type Department = {
@@ -163,7 +179,12 @@ export function CreateBillForm({
   const [accountCode, setAccountCode] = useState(() =>
     getAccountCodeForUtility(initialValues?.utilityType || "")
   );
-  const [budgetCode, setBudgetCode] = useState("");
+  const [selectedFunds, setSelectedFunds] = useState<DisbursementFundSource[]>([
+    "งบประมาณ",
+  ]);
+  const [draftsByFund, setDraftsByFund] = useState<
+    Record<DisbursementFundSource, DisbursementDraft>
+  >(() => createInitialDraftsMap());
   const [billingMonthStr, setBillingMonthStr] = useState<string>(
     initialValues?.billingMonth || ""
   );
@@ -209,15 +230,17 @@ export function CreateBillForm({
   const [receivedDate, setReceivedDate] = useState<string>("");
   const [sentToDisbursingDate, setSentToDisbursingDate] = useState<string>("");
   const [disbursingReceivedDate, setDisbursingReceivedDate] = useState<string>("");
-  const [paymentDate, setPaymentDate] = useState<string>("");
   const [documentRef, setDocumentRef] = useState<string>("");
   const [unitsUsed, setUnitsUsed] = useState<string>("");
-  const [paymentDocNumber, setPaymentDocNumber] = useState<string>("");
-  const [docType, setDocType] = useState<string>("");
   const [estimatedAmount, setEstimatedAmount] = useState<number | "">("");
+  const [aiEstimateResult, setAIEstimateResult] =
+    useState<AIEstimateBillResponse | null>(null);
+  const [isEstimating, setIsEstimating] = useState(false);
+  const [estimateError, setEstimateError] = useState<string | null>(null);
+  const [estimateRefreshSeq, setEstimateRefreshSeq] = useState(0);
+  const forceNextEstimateRef = useRef(false);
   const [selectedInvoiceFile, setSelectedInvoiceFile] = useState<File | null>(null);
   const [selectedReceiptFile, setSelectedReceiptFile] = useState<File | null>(null);
-  const [selectedDirectPaymentFile, setSelectedDirectPaymentFile] = useState<File | null>(null);
   const [serviceAmounts, setServiceAmounts] = useState<Record<string, string>>(
     {},
   );
@@ -343,27 +366,121 @@ export function CreateBillForm({
   }, [selectedDept, disbursingType, depositUnitId, departments]);
 
   useEffect(() => {
-    async function fetchEstimated() {
-      if (billingMonthStr && selectedServiceNumbers.length > 0) {
-        // Join exactly as it will be saved in the database
-        const serviceNumberString = selectedServiceNumbers.join(", ");
-        const amount = await getLatestEstimatedAmount(
-          serviceNumberString,
-          billingMonthStr,
+    if (!billingMonthStr || selectedServiceNumbers.length === 0) {
+      setEstimatedAmount("");
+      setAIEstimateResult(null);
+      setEstimateError(null);
+      setIsEstimating(false);
+      return;
+    }
+
+    const [yrStr, moStr] = billingMonthStr.split("-");
+    const yr = parseInt(yrStr, 10);
+    const mo = parseInt(moStr, 10);
+    if (!yr || !mo) return;
+
+    const force = forceNextEstimateRef.current;
+    forceNextEstimateRef.current = false;
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setIsEstimating(true);
+      setEstimateError(null);
+      try {
+        const res = await estimateBillWithAI(
+          {
+            departmentId: selectedDept || undefined,
+            utilityType: selectedUtility || undefined,
+            serviceNumbers: selectedServiceNumbers,
+            billingMonth: mo,
+            billingYear: yr,
+            force,
+          },
+          controller.signal,
         );
-        if (amount !== null) {
-          setEstimatedAmount(amount);
+        if (controller.signal.aborted) return;
+        setAIEstimateResult(res);
+        if (res.estimatedAmount !== null && res.estimatedAmount !== undefined) {
+          setEstimatedAmount(res.estimatedAmount);
         } else {
           setEstimatedAmount("");
         }
-      } else {
-        setEstimatedAmount("");
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setEstimateError(
+          extractAIErrorMessage(
+            err,
+            "ไม่สามารถคำนวณค่าประมาณการด้วย AI ได้ในขณะนี้",
+          ),
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsEstimating(false);
+        }
       }
-    }
-    fetchEstimated();
-  }, [billingMonthStr, selectedServiceNumbers]);
+    }, force ? 0 : 350);
 
-  const [paidAmountVal, setPaidAmountVal] = useState("");
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    selectedDept,
+    selectedUtility,
+    billingMonthStr,
+    selectedServiceNumbers,
+    estimateRefreshSeq,
+  ]);
+
+  const handleRecalculateEstimate = () => {
+    forceNextEstimateRef.current = true;
+    setEstimateRefreshSeq((n) => n + 1);
+  };
+
+  const handleToggleFund = (fund: DisbursementFundSource) => {
+    setSelectedFunds((prev) => {
+      if (prev.includes(fund)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((f) => f !== fund);
+      }
+      return orderSelectedFunds([...prev, fund]);
+    });
+  };
+
+  const handleUpdateDraft = (
+    fund: DisbursementFundSource,
+    patch: Partial<DisbursementDraft>,
+  ) => {
+    setDraftsByFund((prev) => ({
+      ...prev,
+      [fund]: { ...prev[fund], ...patch },
+    }));
+  };
+
+  const primaryFund: DisbursementFundSource =
+    orderSelectedFunds(selectedFunds)[0] || "งบประมาณ";
+  const primaryBudgetCode = draftsByFund[primaryFund]?.budgetCode || "";
+
+  const {
+    data: budgetBalances,
+    isLoading: isLoadingBudgetBalances,
+  } = useDepartmentBudgetBalances({
+    departmentId: selectedDept,
+    fiscalYear: currentFiscalYear,
+  });
+
+  const budgetCheck = useMemo(
+    () =>
+      paymentStatus === "PAID"
+        ? evaluateBudgetSufficiency({
+            selectedFunds,
+            budgetDraft: draftsByFund["งบประมาณ"],
+            balances: budgetBalances,
+          })
+        : null,
+    [paymentStatus, selectedFunds, draftsByFund, budgetBalances],
+  );
+  const hasInsufficientBudget = Boolean(budgetCheck?.isInsufficient);
 
   const mainDepartments = defaultDepartmentId
     ? departments.filter((d) => d.id === defaultDepartmentId)
@@ -395,11 +512,6 @@ export function CreateBillForm({
     utilityServices,
     serviceAmounts,
   ]);
-
-  const isPaidOverLimit =
-    selectedUtility === "ค่าโทรศัพท์" &&
-    maxReimbursableAmount !== null &&
-    parseFloat(paidAmountVal || "0") > maxReimbursableAmount + 0.001;
 
   const firstService = utilityServices.find(
     (s) => s.serviceNumber === selectedServiceNumbers[0],
@@ -561,7 +673,9 @@ export function CreateBillForm({
       queryClient.invalidateQueries({
         predicate: (query) =>
           typeof query.queryKey[0] === "string" &&
-          query.queryKey[0].startsWith("/api/bills"),
+          (query.queryKey[0].startsWith("/api/bills") ||
+            query.queryKey[0].startsWith("/api/budgets") ||
+            query.queryKey[0].startsWith("/api/dashboard")),
       });
       router.refresh();
       router.push("/bills");
@@ -657,7 +771,7 @@ export function CreateBillForm({
       (budgetCodes.length === 0 ||
         budgetCodes.some((b) => b.code === result.budgetCode))
     ) {
-      setBudgetCode(result.budgetCode);
+      handleUpdateDraft(primaryFund, { budgetCode: result.budgetCode });
     }
   };
 
@@ -686,7 +800,7 @@ export function CreateBillForm({
       (budgetCodes.length === 0 ||
         budgetCodes.some((b) => b.code === suggestion.budgetCode))
     ) {
-      setBudgetCode(suggestion.budgetCode);
+      handleUpdateDraft(primaryFund, { budgetCode: suggestion.budgetCode });
     }
   };
 
@@ -702,7 +816,7 @@ export function CreateBillForm({
         amount:
           totalCalculatedAmount > 0 ? totalCalculatedAmount : undefined,
         currentUtilityType: selectedUtility || undefined,
-        currentBudgetCode: budgetCode || undefined,
+        currentBudgetCode: primaryBudgetCode || undefined,
       });
       setAICategorySuggestion(res);
       if (!selectedUtility && res.utilityType) {
@@ -715,12 +829,12 @@ export function CreateBillForm({
         setSelectedServiceNumbers([res.matchedServiceNumber]);
       }
       if (
-        !budgetCode &&
+        !primaryBudgetCode &&
         res.budgetCode &&
         (budgetCodes.length === 0 ||
           budgetCodes.some((b) => b.code === res.budgetCode))
       ) {
-        setBudgetCode(res.budgetCode);
+        handleUpdateDraft(primaryFund, { budgetCode: res.budgetCode });
       }
     } catch {
       // Rendered inline below button
@@ -734,15 +848,45 @@ export function CreateBillForm({
       );
       return;
     }
+    if (hasInsufficientBudget) {
+      toast.error(
+        "ไม่อนุญาตให้บันทึก: งบสุทธิคงเหลือของหน่วยงานไม่เพียงพอสำหรับยอดที่เบิกจ่ายจากงบประมาณ",
+      );
+      return;
+    }
     formData.set("receiptStatus", receiptStatus);
+    formData.set("costCenterCode", costCenterCode || "");
+    formData.set("accountCode", accountCode || "");
     if (selectedInvoiceFile) {
       formData.set("attachmentInvoice", selectedInvoiceFile);
     }
     if (receiptStatus === "RECEIVED" && selectedReceiptFile) {
       formData.set("attachmentReceipt", selectedReceiptFile);
     }
-    if (selectedDirectPaymentFile) {
-      formData.set("attachmentDirectPayment", selectedDirectPaymentFile);
+    if (paymentStatus === "PAID") {
+      const ordered = orderSelectedFunds(selectedFunds);
+      const serialized = ordered.map((fund, idx) => {
+        const d = draftsByFund[fund];
+        if (d.file) {
+          formData.set(`attachmentDirectPayment_${idx}`, d.file);
+        } else {
+          formData.delete(`attachmentDirectPayment_${idx}`);
+        }
+        return {
+          id: d.id,
+          fundSource: fund,
+          paymentDate: d.paymentDate,
+          budgetCode: d.budgetCode,
+          paymentDocNumber: d.paymentDocNumber,
+          docType: d.docType,
+          accountCode,
+          paidAmount: parseAmountInput(d.paidAmount),
+          existingAttachmentUrl: d.existingAttachmentUrl,
+        };
+      });
+      formData.set("disbursementsJson", JSON.stringify(serialized));
+    } else {
+      formData.delete("disbursementsJson");
     }
     formAction(formData);
   };
@@ -1284,19 +1428,16 @@ export function CreateBillForm({
                 <ErrorSpeechBubble message={fieldErrors?.billingMonth} />
               </div>
 
-              <div className="grid gap-2">
-                <Label htmlFor="estimatedAmount">ค่าใช้จ่ายโดยประมาณการ</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  id="estimatedAmount"
-                  name="estimatedAmount"
-                  value={estimatedAmount}
-                  readOnly
-                  className="bg-muted"
-                  placeholder="ระบบคำนวณอัตโนมัติ"
-                />
-              </div>
+              <BillAIEstimateField
+                value={estimatedAmount}
+                estimateResult={aiEstimateResult}
+                isEstimating={isEstimating}
+                estimateError={estimateError}
+                canEstimate={Boolean(
+                  billingMonthStr && selectedServiceNumbers.length > 0,
+                )}
+                onRecalculate={handleRecalculateEstimate}
+              />
             </div>
           </div>
 
@@ -1597,6 +1738,12 @@ export function CreateBillForm({
             </div>
 
             <div className="grid grid-cols-1 gap-5">
+              <DepartmentBudgetBalanceStrip
+                balances={budgetBalances}
+                isLoading={isLoadingBudgetBalances}
+                fiscalYearBE={currentFiscalYear}
+              />
+
               <div className="grid gap-2">
                 <Label>
                   สถานะการเบิกจ่าย <span className="text-destructive">*</span>
@@ -1644,245 +1791,20 @@ export function CreateBillForm({
               </div>
 
               {paymentStatus === "PAID" && (
-                <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-4 border-t border-dashed mt-2">
-                    <div className="grid gap-2 relative" data-has-error={!!fieldErrors?.paymentDate}>
-                      <Label htmlFor="paymentDate">
-                        วันที่เอกสาร <span className="text-destructive">*</span>
-                      </Label>
-                      <DatePickerBE
-                        id="paymentDate"
-                        name="paymentDate"
-                        required={true}
-                        value={paymentDate}
-                        onChange={(_, str) => setPaymentDate(str)}
-                        className={fieldErrors?.paymentDate ? "border-rose-500 ring-2 ring-rose-500/20" : ""}
-                      />
-                      <ErrorSpeechBubble message={fieldErrors?.paymentDate} />
-                    </div>
-
-                    <div className="grid gap-2 relative" data-has-error={!!fieldErrors?.costCenterCode}>
-                      <Label htmlFor="costCenterCode">
-                        รหัสศูนย์ต้นทุน <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        type="text"
-                        id="costCenterCode"
-                        name="costCenterCode"
-                        value={costCenterCode || ""}
-                        readOnly
-                        className={cn("bg-muted cursor-not-allowed", fieldErrors?.costCenterCode ? "border-rose-500 ring-2 ring-rose-500/20" : "")}
-                        placeholder="ดึงจากหน่วยงานอัตโนมัติ"
-                      />
-                      {!costCenterCode && paymentStatus === "PAID" && (
-                        <p className="text-xs text-destructive">
-                          * ไม่พบรหัสศูนย์ต้นทุน
-                          กรุณาตรวจสอบข้อมูลหน่วยงานหรือระบุหน่วยงานที่รับฝากเบิก
-                        </p>
-                      )}
-                      <ErrorSpeechBubble message={fieldErrors?.costCenterCode} />
-                    </div>
-
-                    <div className="grid gap-2 relative" data-has-error={!!fieldErrors?.budgetCode}>
-                      <Label htmlFor="budgetCode">
-                        รหัสงบประมาณ <span className="text-destructive">*</span>
-                      </Label>
-                      {sortedBudgetCodes.length > 0 ? (
-                        <>
-                          <input
-                            type="hidden"
-                            name="budgetCode"
-                            value={budgetCode}
-                          />
-                          <Select
-                            value={budgetCode}
-                            onValueChange={(val) => val && setBudgetCode(val)}
-                          >
-                            <SelectTrigger id="budgetCode" className={cn("w-full", fieldErrors?.budgetCode ? "border-rose-500 ring-2 ring-rose-500/20" : "")}>
-                              <SelectValue placeholder="-- เลือกรหัสงบประมาณ --">
-                                {budgetCode
-                                  ? (() => {
-                                      const match = sortedBudgetCodes.find(
-                                        (b) => b.code === budgetCode,
-                                      );
-                                      return match
-                                        ? `${match.code} (พ.ศ. ${match.fiscalYear})${match.description ? ` - ${match.description}` : ""}`
-                                        : budgetCode;
-                                    })()
-                                  : "-- เลือกรหัสงบประมาณ --"}
-                              </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {sortedBudgetCodes.map((b) => (
-                                <SelectItem key={b.id} value={b.code}>
-                                  <span className="font-mono font-semibold mr-1.5">
-                                    {b.code}
-                                  </span>{" "}
-                                  (พ.ศ. {b.fiscalYear})
-                                  {b.description ? ` - ${b.description}` : ""}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </>
-                      ) : (
-                        <Input
-                          type="text"
-                          id="budgetCode"
-                          name="budgetCode"
-                          value={budgetCode}
-                          onChange={(e) => setBudgetCode(e.target.value)}
-                          placeholder="เช่น 2800100000000000"
-                          required={true}
-                          className={fieldErrors?.budgetCode ? "border-rose-500 ring-2 ring-rose-500/20" : ""}
-                        />
-                      )}
-                      <ErrorSpeechBubble message={fieldErrors?.budgetCode} />
-                    </div>
-
-                    <div className="grid gap-2 relative" data-has-error={!!fieldErrors?.paymentDocNumber}>
-                      <Label htmlFor="paymentDocNumber">
-                        เลขเอกสาร <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        type="text"
-                        id="paymentDocNumber"
-                        name="paymentDocNumber"
-                        value={paymentDocNumber}
-                        onChange={(e) => setPaymentDocNumber(e.target.value)}
-                        placeholder="เช่น 3100011102"
-                        required={true}
-                        className={fieldErrors?.paymentDocNumber ? "border-rose-500 ring-2 ring-rose-500/20" : ""}
-                      />
-                      <ErrorSpeechBubble message={fieldErrors?.paymentDocNumber} />
-                    </div>
-
-                    <div className="grid gap-2 relative" data-has-error={!!fieldErrors?.docType}>
-                      <Label htmlFor="docType">
-                        ประเภทเอกสาร <span className="text-destructive">*</span>
-                      </Label>
-                      <Select
-                        value={docType}
-                        onValueChange={(val) => setDocType(val || "")}
-                        name="docType"
-                        required={true}
-                      >
-                        <SelectTrigger
-                          id="docType"
-                          className={fieldErrors?.docType ? "border-rose-500 ring-2 ring-rose-500/20" : ""}
-                        >
-                          <SelectValue placeholder="เลือกประเภทเอกสาร..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="KC" label="KC">
-                            KC
-                          </SelectItem>
-                          <SelectItem value="KE" label="KE">
-                            KE
-                          </SelectItem>
-                          <SelectItem value="KI" label="KI">
-                            KI
-                          </SelectItem>
-                          <SelectItem value="KL" label="KL">
-                            KL
-                          </SelectItem>
-                          <SelectItem value="KN" label="KN">
-                            KN
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <ErrorSpeechBubble message={fieldErrors?.docType} />
-                    </div>
-
-                    <div className="grid gap-2 relative" data-has-error={!!fieldErrors?.accountCode}>
-                      <Label htmlFor="accountCode">
-                        รหัสแยกประเภท<span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        type="text"
-                        id="accountCode"
-                        name="accountCode"
-                        placeholder="ขึ้นให้อัตโนมัตสอดคล้องกับประเภทสาธารณูปโภคที่เลือก"
-                        required={true}
-                        value={accountCode}
-                        onChange={() => {}}
-                        readOnly
-                        className={cn("bg-muted cursor-not-allowed", fieldErrors?.accountCode ? "border-rose-500 ring-2 ring-rose-500/20" : "")}
-                      />
-                      <ErrorSpeechBubble message={fieldErrors?.accountCode} />
-                    </div>
-
-                    <div className="grid gap-2 relative" data-has-error={!!fieldErrors?.paidAmount}>
-                      <div className="flex items-center justify-between flex-wrap gap-1">
-                        <Label htmlFor="paidAmount">
-                          จำนวนเงินที่เบิกจ่าย (บาท){" "}
-                          <span className="text-destructive">*</span>
-                        </Label>
-                        {maxReimbursableAmount !== null &&
-                          maxReimbursableAmount > 0 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPaidAmountVal(
-                                  maxReimbursableAmount.toFixed(2),
-                                )
-                              }
-                              className="text-xs text-primary hover:underline font-medium"
-                            >
-                              ใช้ยอดสิทธิเบิกได้จริง (฿
-                              {maxReimbursableAmount.toFixed(2)})
-                            </button>
-                          )}
-                      </div>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        id="paidAmount"
-                        name="paidAmount"
-                        value={paidAmountVal}
-                        onChange={(e) => setPaidAmountVal(e.target.value)}
-                        placeholder="0.00"
-                        required={true}
-                        className={
-                          isPaidOverLimit || fieldErrors?.paidAmount
-                            ? "border-rose-500 ring-2 ring-rose-500/20"
-                            : ""
-                        }
-                      />
-                      {isPaidOverLimit && (
-                        <p className="text-xs text-destructive font-medium">
-                          ⚠️ เกินสิทธิที่เบิกจ่ายได้จริง (สูงสุด ฿
-                          {maxReimbursableAmount?.toLocaleString(undefined, {
-                            minimumFractionDigits: 2,
-                          })}{" "}
-                          บาท)
-                        </p>
-                      )}
-                      <ErrorSpeechBubble message={fieldErrors?.paidAmount} />
-                    </div>
-                  </div>
-
-                  <div className="mt-6 pt-4 border-t border-dashed">
-                    <div className="flex items-center gap-2 mb-4">
-                      <UploadCloud className="h-5 w-5 text-primary" />
-                      <h4 className="font-semibold text-md tracking-tight">
-                        ไฟล์แนบหลักฐาน
-                      </h4>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      <FileUploadDropzone
-                        id="attachmentDirectPayment"
-                        name="attachmentDirectPayment"
-                        label="รายงานจ่ายตรง / รายงาน KTB"
-                        required
-                        accept="image/*,.pdf"
-                        value={selectedDirectPaymentFile}
-                        onChange={setSelectedDirectPaymentFile}
-                        errorMessage={fieldErrors?.attachmentDirectPayment}
-                      />
-                    </div>
-                  </div>
-                </>
+                <BillDisbursementSection
+                  selectedFunds={selectedFunds}
+                  draftsByFund={draftsByFund}
+                  onToggleFund={handleToggleFund}
+                  onUpdateDraft={handleUpdateDraft}
+                  invoiceAmount={hasEnteredAnyAmount ? totalCalculatedAmount : 0}
+                  costCenterCode={costCenterCode}
+                  accountCode={accountCode}
+                  sortedBudgetCodes={sortedBudgetCodes}
+                  maxReimbursableAmount={maxReimbursableAmount}
+                  budgetBalances={budgetBalances}
+                  isLoadingBudgetBalances={isLoadingBudgetBalances}
+                  fieldErrors={fieldErrors}
+                />
               )}
             </div>
           </div>
@@ -1977,9 +1899,9 @@ export function CreateBillForm({
           </Button>
           <Button
             type="submit"
-            disabled={isPending || hasDuplicateService}
+            disabled={isPending || hasDuplicateService || hasInsufficientBudget}
             className={cn(
-              hasDuplicateService &&
+              (hasDuplicateService || hasInsufficientBudget) &&
                 "bg-destructive hover:bg-destructive/90 opacity-90 cursor-not-allowed",
             )}
           >
@@ -1989,6 +1911,11 @@ export function CreateBillForm({
               <>
                 <AlertTriangle className="size-4 mr-1.5" />
                 <span>ไม่อนุญาตให้บันทึก (มีหมายเลขซ้ำ)</span>
+              </>
+            ) : hasInsufficientBudget ? (
+              <>
+                <AlertTriangle className="size-4 mr-1.5" />
+                <span>ไม่อนุญาตให้บันทึก (งบสุทธิคงเหลือไม่เพียงพอ)</span>
               </>
             ) : (
               "บันทึกข้อมูล"

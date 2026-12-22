@@ -51,7 +51,7 @@ export default function ServiceTrackingPage() {
       <LoadingEffect
         fullScreen
         message="กำลังโหลดข้อมูลสถานะรหัสเครื่องวัด..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }

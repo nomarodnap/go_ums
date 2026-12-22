@@ -272,7 +272,7 @@ export default function OverviewPage() {
       <LoadingEffect
         fullScreen
         message="กำลังโหลดข้อมูลแดชบอร์ดภาพรวม..."
-        subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+        subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
       />
     );
   }

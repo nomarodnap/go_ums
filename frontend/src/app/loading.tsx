@@ -5,7 +5,7 @@ export default function Loading() {
     <LoadingEffect
       fullScreen
       message="กำลังโหลดข้อมูลระบบ..."
-      subMessage="ระบบรายงานค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
+      subMessage="ระบบบริหารจัดการค่าสาธารณูปโภค 292 หน่วยงาน กรมประมง"
     />
   );
 }

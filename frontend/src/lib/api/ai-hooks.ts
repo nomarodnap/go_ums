@@ -98,6 +98,8 @@ export interface StatisticalAnomalyStats {
   method: string;
   sampleCount: number;
   currentAmount: number;
+  estimatedAmount?: number;
+  pctDiffFromEstimate?: number;
   mean: number;
   stdDev: number;
   median: number;
@@ -229,6 +231,30 @@ export interface AICategorizeBillResponse {
   reasoning: string;
   warnings: string[];
   model: string;
+}
+
+export interface AIEstimateBillRequest {
+  departmentId?: string;
+  utilityType?: string;
+  serviceNumbers: string[];
+  billingMonth: number;
+  billingYear: number;
+  force?: boolean;
+}
+
+export interface AIEstimateBillResponse {
+  estimatedAmount: number | null;
+  lowerBound?: number | null;
+  upperBound?: number | null;
+  baselineAmount?: number | null;
+  sameMonthLastYear?: number | null;
+  sampleMonths: number;
+  confidenceLevel: "HIGH" | "MEDIUM" | "LOW" | string;
+  method: "ai" | "statistical" | "no_history" | string;
+  reasoning: string;
+  model: string;
+  cached: boolean;
+  generatedAt: string;
 }
 
 export interface AIExtractDocumentResponse {
@@ -609,6 +635,19 @@ export async function categorizeBillWithAI(
   return res.data;
 }
 
+export async function estimateBillWithAI(
+  payload: AIEstimateBillRequest,
+  signal?: AbortSignal,
+): Promise<AIEstimateBillResponse> {
+  const res = await customInstance<AIEstimateBillResponse>({
+    url: "/api/ai/bills/estimate",
+    method: "POST",
+    data: payload,
+    signal,
+  });
+  return res.data;
+}
+
 export async function extractBillDocumentWithAI(
   params: { file: File; departmentId?: string },
   signal?: AbortSignal,
@@ -642,6 +681,12 @@ export function useSyncAIEmbeddings() {
 export function useCategorizeBill() {
   return useMutation({
     mutationFn: async (payload: AICategorizeBillRequest) => categorizeBillWithAI(payload),
+  });
+}
+
+export function useEstimateBillAmount() {
+  return useMutation({
+    mutationFn: async (payload: AIEstimateBillRequest) => estimateBillWithAI(payload),
   });
 }
 

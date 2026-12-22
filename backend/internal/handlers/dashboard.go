@@ -2,11 +2,15 @@ package handlers
 
 import (
 	"context"
+	"math"
 	"net/http"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/dof/ums-backend/internal/auth"
+	"github.com/dof/ums-backend/internal/service"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -84,6 +88,98 @@ type TopDepartmentDTO struct {
 	Amount float64 `json:"amount"`
 }
 
+type DashboardBudgetCodeItemDTO struct {
+	BudgetCode        string  `json:"budgetCode"`
+	BudgetCodeName    string  `json:"budgetCodeName"`
+	AllocatedAmount   float64 `json:"allocatedAmount"`
+	TransferredAmount float64 `json:"transferredAmount"`
+	NetAmount         float64 `json:"netAmount"`
+	SpentAmount       float64 `json:"spentAmount"`
+	RemainingAmount   float64 `json:"remainingAmount"`
+}
+
+type DashboardBudgetSummaryDTO struct {
+	FiscalYearBE      int                          `json:"fiscalYearBE"`
+	AllocatedAmount   float64                      `json:"allocatedAmount"`
+	TransferredAmount float64                      `json:"transferredAmount"`
+	NetBudget         float64                      `json:"netBudget"`
+	PaidAmount        float64                      `json:"paidAmount"`
+	PendingAmount     float64                      `json:"pendingAmount"`
+	SpentAmount       float64                      `json:"spentAmount"`
+	RemainingAmount   float64                      `json:"remainingAmount"`
+	UtilizationPct    float64                      `json:"utilizationPct"`
+	Status            string                       `json:"status"` // HEALTHY, WARNING, OVER_BUDGET, NO_BUDGET
+	Items             []DashboardBudgetCodeItemDTO `json:"items"`
+}
+
+func roundDashboardMoney(v float64) float64 {
+	return math.Round(v*100) / 100
+}
+
+// ComputeDashboardBudgetSummary computes fiscal-year budget totals, per-code balances, and alert status.
+func ComputeDashboardBudgetSummary(
+	fiscalYearBE int,
+	rows []DashboardBudgetCodeItemDTO,
+	paidAmount float64,
+	pendingAmount float64,
+	spentByCode map[string]float64,
+) DashboardBudgetSummaryDTO {
+	out := DashboardBudgetSummaryDTO{
+		FiscalYearBE:  fiscalYearBE,
+		PaidAmount:    roundDashboardMoney(paidAmount),
+		PendingAmount: roundDashboardMoney(pendingAmount),
+		SpentAmount:   roundDashboardMoney(paidAmount + pendingAmount),
+		Items:         make([]DashboardBudgetCodeItemDTO, 0, len(rows)),
+	}
+
+	for _, r := range rows {
+		alloc := roundDashboardMoney(r.AllocatedAmount)
+		trans := roundDashboardMoney(r.TransferredAmount)
+		net := roundDashboardMoney(alloc + trans)
+		spent := 0.0
+		if spentByCode != nil {
+			spent = roundDashboardMoney(spentByCode[strings.TrimSpace(r.BudgetCode)])
+		}
+		item := DashboardBudgetCodeItemDTO{
+			BudgetCode:        strings.TrimSpace(r.BudgetCode),
+			BudgetCodeName:    strings.TrimSpace(r.BudgetCodeName),
+			AllocatedAmount:   alloc,
+			TransferredAmount: trans,
+			NetAmount:         net,
+			SpentAmount:       spent,
+			RemainingAmount:   roundDashboardMoney(net - spent),
+		}
+		out.Items = append(out.Items, item)
+		out.AllocatedAmount = roundDashboardMoney(out.AllocatedAmount + alloc)
+		out.TransferredAmount = roundDashboardMoney(out.TransferredAmount + trans)
+	}
+
+	sort.Slice(out.Items, func(i, j int) bool {
+		return out.Items[i].BudgetCode < out.Items[j].BudgetCode
+	})
+
+	out.NetBudget = roundDashboardMoney(out.AllocatedAmount + out.TransferredAmount)
+	out.RemainingAmount = roundDashboardMoney(out.NetBudget - out.SpentAmount)
+
+	if out.NetBudget <= 0 {
+		out.Status = "NO_BUDGET"
+		out.UtilizationPct = 0
+		return out
+	}
+
+	pct := math.Round((out.SpentAmount/out.NetBudget)*1000) / 10
+	out.UtilizationPct = pct
+	switch {
+	case out.SpentAmount >= out.NetBudget-0.0001 || pct >= 100:
+		out.Status = "OVER_BUDGET"
+	case pct >= 80:
+		out.Status = "WARNING"
+	default:
+		out.Status = "HEALTHY"
+	}
+	return out
+}
+
 type DashboardSummaryOutput struct {
 	Body struct {
 		Scope                     string                `json:"scope"`
@@ -99,8 +195,9 @@ type DashboardSummaryOutput struct {
 		RecentAnomalies           []RecentAnomalyDTO    `json:"recentAnomalies"`
 		TopDepartments            []TopDepartmentDTO    `json:"topDepartments"`
 		TrendData                 []TrendDataPointDTO   `json:"trendData"`
-		StatusData                []StatusDataPointDTO  `json:"statusData"`
-		ServiceStatusData         []StatusDataPointDTO  `json:"serviceStatusData"`
+		StatusData                []StatusDataPointDTO       `json:"statusData"`
+		ServiceStatusData         []StatusDataPointDTO       `json:"serviceStatusData"`
+		BudgetSummary             *DashboardBudgetSummaryDTO `json:"budgetSummary,omitempty"`
 
 		// Legacy / backward-compatible fields
 		TotalAmount               float64               `json:"totalAmount"`
@@ -536,6 +633,130 @@ func RegisterDashboardRoutes(api huma.API, pool *pgxpool.Pool) {
 				Paid:  0,
 			})
 		}
+
+		// 10. Fiscal Year Budget Summary (aligned with Thai fiscal year Oct-Sep)
+		fyBE := defaultThaiFiscalYearBE()
+		if input.FiscalYear > 0 {
+			if norm := service.NormalizeFiscalYearBE(input.FiscalYear); norm > 0 {
+				fyBE = norm
+			}
+		}
+		fyCE := fyBE - 543
+		fyStartYM := (fyCE-1)*12 + 10
+		fyEndYM := fyCE*12 + 9
+
+		budgetDeptParam := ""
+		if scope == "department" && targetDeptID != "" {
+			budgetDeptParam = targetDeptID
+		}
+
+		budgetRows, bErr := pool.Query(ctx, `
+			SELECT
+				TRIM(b.budget_code) AS budget_code,
+				COALESCE(MAX(NULLIF(TRIM(bc.name), '')), MAX(NULLIF(TRIM(b.name), '')), '') AS budget_name,
+				COALESCE(SUM(b.allocated_amount), 0)::float8,
+				COALESCE(SUM(b.transferred_amount), 0)::float8
+			FROM budgets b
+			LEFT JOIN budget_codes bc ON TRIM(bc.code) = TRIM(b.budget_code) AND bc.fiscal_year = $2
+			WHERE b.fiscal_year IN ($1, $2)
+			  AND ($3::text = '' OR b.department_id = $3)
+			  AND TRIM(b.budget_code) <> ''
+			GROUP BY TRIM(b.budget_code)
+		`, fyCE, fyBE, budgetDeptParam)
+		codeItems := make([]DashboardBudgetCodeItemDTO, 0)
+		if bErr == nil {
+			for budgetRows.Next() {
+				var it DashboardBudgetCodeItemDTO
+				if budgetRows.Scan(&it.BudgetCode, &it.BudgetCodeName, &it.AllocatedAmount, &it.TransferredAmount) == nil {
+					codeItems = append(codeItems, it)
+				}
+			}
+			budgetRows.Close()
+		}
+
+		var fyPaid, fyPending float64
+		_ = pool.QueryRow(ctx, `
+			WITH split_budget_paid AS (
+				SELECT COALESCE(d.paid_amount, 0)::float8 AS amount
+				FROM utility_bill_disbursements d
+				JOIN utility_bills b ON b.id = d.bill_id
+				WHERE b.payment_status = 'PAID'
+				  AND b.billing_year > 0 AND b.billing_month BETWEEN 1 AND 12
+				  AND ((CASE WHEN b.billing_year > 2400 THEN b.billing_year - 543 ELSE b.billing_year END) * 12 + b.billing_month) BETWEEN $1 AND $2
+				  AND ($3::text = '' OR b.department_id = $3)
+				  AND TRIM(COALESCE(d.fund_source, '')) = $4
+			),
+			legacy_budget_paid AS (
+				SELECT COALESCE(b.paid_amount, b.invoice_amount, 0)::float8 AS amount
+				FROM utility_bills b
+				WHERE b.payment_status = 'PAID'
+				  AND b.billing_year > 0 AND b.billing_month BETWEEN 1 AND 12
+				  AND ((CASE WHEN b.billing_year > 2400 THEN b.billing_year - 543 ELSE b.billing_year END) * 12 + b.billing_month) BETWEEN $1 AND $2
+				  AND ($3::text = '' OR b.department_id = $3)
+				  AND (b.fund_source IS NULL OR TRIM(b.fund_source) = '' OR TRIM(b.fund_source) = $4)
+				  AND NOT EXISTS (SELECT 1 FROM utility_bill_disbursements d WHERE d.bill_id = b.id)
+			)
+			SELECT
+				COALESCE((SELECT SUM(amount) FROM split_budget_paid), 0)::float8 + COALESCE((SELECT SUM(amount) FROM legacy_budget_paid), 0)::float8,
+				COALESCE((
+					SELECT SUM(COALESCE(invoice_amount, estimated_amount, 0))
+					FROM utility_bills
+					WHERE payment_status <> 'PAID'
+					  AND billing_year > 0 AND billing_month BETWEEN 1 AND 12
+					  AND ((CASE WHEN billing_year > 2400 THEN billing_year - 543 ELSE billing_year END) * 12 + billing_month) BETWEEN $1 AND $2
+					  AND ($3::text = '' OR department_id = $3)
+				), 0)::float8
+		`, fyStartYM, fyEndYM, budgetDeptParam, service.BudgetFundSource).Scan(&fyPaid, &fyPending)
+
+		spentByCode := make(map[string]float64)
+		codeSpentRows, csErr := pool.Query(ctx, `
+			WITH split_spent AS (
+				SELECT
+					TRIM(COALESCE(d.budget_code, '')) AS budget_code,
+					COALESCE(d.paid_amount, 0)::float8 AS amount
+				FROM utility_bill_disbursements d
+				JOIN utility_bills b ON b.id = d.bill_id
+				WHERE b.payment_status = 'PAID'
+				  AND b.billing_year > 0 AND b.billing_month BETWEEN 1 AND 12
+				  AND ((CASE WHEN b.billing_year > 2400 THEN b.billing_year - 543 ELSE b.billing_year END) * 12 + b.billing_month) BETWEEN $1 AND $2
+				  AND ($3::text = '' OR b.department_id = $3)
+				  AND TRIM(COALESCE(d.fund_source, '')) = $4
+				  AND TRIM(COALESCE(d.budget_code, '')) <> ''
+			),
+			legacy_spent AS (
+				SELECT
+					TRIM(COALESCE(b.budget_code, '')) AS budget_code,
+					COALESCE(b.paid_amount, b.invoice_amount, 0)::float8 AS amount
+				FROM utility_bills b
+				WHERE b.payment_status = 'PAID'
+				  AND b.billing_year > 0 AND b.billing_month BETWEEN 1 AND 12
+				  AND ((CASE WHEN b.billing_year > 2400 THEN b.billing_year - 543 ELSE b.billing_year END) * 12 + b.billing_month) BETWEEN $1 AND $2
+				  AND ($3::text = '' OR b.department_id = $3)
+				  AND TRIM(COALESCE(b.budget_code, '')) <> ''
+				  AND (b.fund_source IS NULL OR TRIM(b.fund_source) = '' OR TRIM(b.fund_source) = $4)
+				  AND NOT EXISTS (SELECT 1 FROM utility_bill_disbursements d WHERE d.bill_id = b.id)
+			)
+			SELECT budget_code, COALESCE(SUM(amount), 0)::float8
+			FROM (
+				SELECT budget_code, amount FROM split_spent
+				UNION ALL
+				SELECT budget_code, amount FROM legacy_spent
+			) combined
+			GROUP BY budget_code
+		`, fyStartYM, fyEndYM, budgetDeptParam, service.BudgetFundSource)
+		if csErr == nil {
+			for codeSpentRows.Next() {
+				var c string
+				var amt float64
+				if codeSpentRows.Scan(&c, &amt) == nil && c != "" {
+					spentByCode[c] = amt
+				}
+			}
+			codeSpentRows.Close()
+		}
+
+		budgetSummary := ComputeDashboardBudgetSummary(fyBE, codeItems, fyPaid, fyPending, spentByCode)
+		out.Body.BudgetSummary = &budgetSummary
 
 		return out, nil
 	})

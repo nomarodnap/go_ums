@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS "user" (
     "banReason" TEXT,
     "banExpires" TIMESTAMPTZ,
     department_id TEXT REFERENCES departments(id) ON DELETE SET NULL,
+    position TEXT,
     phone TEXT,
     clerk_id TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -177,6 +178,33 @@ CREATE TABLE IF NOT EXISTS utility_bills (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS utility_bill_disbursements (
+    id TEXT PRIMARY KEY,
+    bill_id TEXT NOT NULL REFERENCES utility_bills(id) ON DELETE CASCADE,
+    fund_source TEXT NOT NULL CHECK (
+        fund_source IN ('งบประมาณ', 'เงินทุนหมุนเวียน', 'เงินนอกงบประมาณอื่นๆ', 'เงินสมทบ')
+    ),
+    payment_date TIMESTAMPTZ,
+    cost_center_code TEXT,
+    budget_code TEXT,
+    payment_doc_number TEXT,
+    doc_type TEXT,
+    account_code TEXT,
+    paid_amount NUMERIC(15, 2) NOT NULL CHECK (paid_amount > 0),
+    attachment_direct_payment TEXT,
+    attachment_ktb_report TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (bill_id, fund_source)
+);
+
+CREATE INDEX IF NOT EXISTS utility_bill_disbursements_bill_idx
+    ON utility_bill_disbursements (bill_id, sort_order);
+
+CREATE INDEX IF NOT EXISTS utility_bill_disbursements_budget_idx
+    ON utility_bill_disbursements (budget_code, fund_source);
+
 CREATE TABLE IF NOT EXISTS audits (
     id TEXT PRIMARY KEY,
     utility_bill_id TEXT NOT NULL REFERENCES utility_bills(id) ON DELETE CASCADE,
@@ -263,3 +291,95 @@ CREATE TABLE IF NOT EXISTS line_chat_messages (
 
 CREATE INDEX IF NOT EXISTS line_chat_messages_session_idx ON line_chat_messages (session_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS line_chat_messages_line_user_idx ON line_chat_messages (line_user_id);
+
+CREATE TABLE IF NOT EXISTS budget_programs (
+    id TEXT PRIMARY KEY,
+    fiscal_year INTEGER NOT NULL,
+    program_type TEXT NOT NULL CHECK (program_type IN ('แผนงาน', 'ผลผลิต', 'โครงการ', 'กิจกรรม')),
+    name TEXT NOT NULL,
+    description TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (fiscal_year, name)
+);
+
+CREATE INDEX IF NOT EXISTS budget_programs_type_idx ON budget_programs (program_type, is_active);
+CREATE INDEX IF NOT EXISTS budget_programs_fy_type_idx ON budget_programs (fiscal_year DESC, program_type, is_active);
+
+CREATE TABLE IF NOT EXISTS budget_allocation_rounds (
+    id TEXT PRIMARY KEY,
+    fiscal_year INTEGER NOT NULL,
+    round_name TEXT NOT NULL,
+    budget_code_id TEXT REFERENCES budget_codes(id) ON DELETE SET NULL,
+    budget_code TEXT NOT NULL DEFAULT '',
+    budget_code_name TEXT NOT NULL DEFAULT '',
+    source_filename TEXT NOT NULL DEFAULT '',
+    total_amount NUMERIC(15, 2) NOT NULL DEFAULT 0,
+    item_count INTEGER NOT NULL DEFAULT 0,
+    created_by TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (fiscal_year, round_name)
+);
+
+CREATE INDEX IF NOT EXISTS budget_allocation_rounds_fy_idx
+    ON budget_allocation_rounds (fiscal_year DESC, created_at ASC);
+CREATE INDEX IF NOT EXISTS budget_allocation_rounds_code_idx
+    ON budget_allocation_rounds (fiscal_year, budget_code);
+
+CREATE TABLE IF NOT EXISTS budget_allocation_items (
+    id TEXT PRIMARY KEY,
+    round_id TEXT NOT NULL REFERENCES budget_allocation_rounds(id) ON DELETE CASCADE,
+    fiscal_year INTEGER NOT NULL,
+    target_type TEXT NOT NULL CHECK (target_type IN ('department', 'program')),
+    department_id TEXT REFERENCES departments(id) ON DELETE CASCADE,
+    program_id TEXT REFERENCES budget_programs(id) ON DELETE CASCADE,
+    source_label TEXT NOT NULL,
+    amount NUMERIC(15, 2) NOT NULL CHECK (amount > 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (
+        (target_type = 'department' AND department_id IS NOT NULL AND program_id IS NULL)
+        OR (target_type = 'program' AND program_id IS NOT NULL AND department_id IS NULL)
+    )
+);
+
+CREATE INDEX IF NOT EXISTS budget_allocation_items_round_idx
+    ON budget_allocation_items (round_id);
+CREATE INDEX IF NOT EXISTS budget_allocation_items_fy_dept_idx
+    ON budget_allocation_items (fiscal_year, department_id)
+    WHERE target_type = 'department';
+CREATE INDEX IF NOT EXISTS budget_allocation_items_fy_prog_idx
+    ON budget_allocation_items (fiscal_year, program_id)
+    WHERE target_type = 'program';
+
+CREATE TABLE IF NOT EXISTS budget_transfers (
+    id TEXT PRIMARY KEY,
+    batch_id TEXT NOT NULL,
+    fiscal_year INTEGER NOT NULL,
+    budget_code TEXT NOT NULL,
+    budget_code_name TEXT NOT NULL DEFAULT '',
+    parent_department_id TEXT NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+    child_department_id TEXT NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+    direction TEXT NOT NULL CHECK (direction IN ('ALLOCATE_TO_CHILD', 'RECALL_FROM_CHILD')),
+    amount NUMERIC(15, 2) NOT NULL CHECK (amount > 0),
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'VOIDED')),
+    created_by TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    voided_by TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+    voided_at TIMESTAMPTZ,
+    void_reason TEXT NOT NULL DEFAULT '',
+    CHECK (parent_department_id <> child_department_id)
+);
+
+CREATE INDEX IF NOT EXISTS budget_transfers_parent_scope_idx
+    ON budget_transfers (fiscal_year, parent_department_id, budget_code, status);
+
+CREATE INDEX IF NOT EXISTS budget_transfers_child_scope_idx
+    ON budget_transfers (fiscal_year, child_department_id, budget_code, status);
+
+CREATE INDEX IF NOT EXISTS budget_transfers_batch_idx
+    ON budget_transfers (batch_id);
+
+CREATE INDEX IF NOT EXISTS utility_bills_dept_status_period_idx
+    ON utility_bills (department_id, payment_status, billing_year, billing_month);

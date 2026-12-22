@@ -304,7 +304,7 @@ func (h *LineWebhookHandler) handleFollow(ctx context.Context, event LineWebhook
 	if h.messenger != nil && h.messenger.GetAppURL() != "" {
 		appURL = h.messenger.GetAppURL()
 	}
-	welcome := fmt.Sprintf(`สวัสดีครับ! ยินดีต้อนรับสู่ระบบรายงานค่าสาธารณูปโภค กรมประมง (UMS AI Assistant) 🐟
+	welcome := fmt.Sprintf(`สวัสดีครับ! ยินดีต้อนรับสู่ระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง (UMS AI Assistant) 🐟
 
 ท่านสามารถสอบถามข้อมูลค่าสาธารณูปโภค บิลค้างชำระ และงบประมาณเฉพาะหน่วยงานของท่านได้ตลอดเวลา
 

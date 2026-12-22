@@ -22,7 +22,7 @@ func TestBuildSystemPromptContainsOffTopicGuardrails(t *testing.T) {
 	expectedPhrases := []string{
 		"Strict Topic Guardrails",
 		"ห้าม AI ชวนคุย หรือตั้งคำถามนอกเรื่องกับผู้ใช้เด็ดขาด",
-		"ระบบรายงานค่าสาธารณูปโภค กรมประมง (UMS)",
+		"ระบบบริหารจัดการค่าสาธารณูปโภค กรมประมง (UMS)",
 		"ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร",
 		"ข้อกำหนดพิเศษสำหรับช่องทาง LINE Official Account",
 		"ควบคุมเนื้อหาอย่างเคร่งครัด ห้ามตอบหรือสนทนานอกเรื่องระบบ UMS",
